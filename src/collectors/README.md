@@ -12,6 +12,7 @@
 | `release_tags_collector.py` | 正式版のタグから、OpenStack 以外（qtbase・qt-creator・mediawiki/core・qtdeclarative・go・TYPO3.CMS）の行を `major_releases_summary.csv` に書く |
 | `main_branch_collector.py` | 本流の表 `main_branches.csv` を作る。今の本流は Gerrit の API（HEAD）、昔の本流は `constants.py` の登録から（2026-10-15。下の「本流の表」） |
 | `build_release_table.py` | 公式の情報から作る表を作り直す入口。区切りの表（上の 2 つ）と本流の表を順に作る（`python -m src.collectors.build_release_table`） |
+| `change_contents/` | 収集済みの各版のファイルの中身を、git（`refs/changes/*`）で手元に揃える（2026-12-04 追加。[README](./change_contents/README.md)・[design.md](./change_contents/design.md)） |
 
 ## 🔧 主要機能
 
