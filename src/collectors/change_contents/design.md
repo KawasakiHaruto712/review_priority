@@ -372,7 +372,12 @@ Auto Merge は Gerrit が内部で作るもので、版の ref（§3）には入
 
 ### 9.3 取り方（Gerrit の REST の Get Diff）
 
-`GET <ホスト>/changes/<Change の番号>/revisions/<版のコミットの SHA>/files/<パスを URL の形に変えたもの>/diff?whitespace=IGNORE_NONE`
+~~`GET <ホスト>/changes/<Change の番号>/revisions/<版のコミットの SHA>/files/<パスを URL の形に変えたもの>/diff?whitespace=IGNORE_NONE`~~
+
+（2026-12-08 改めた）`GET <ホスト>/changes/<Change の番号>/revisions/<版の番号>/files/<パスを URL の形に変えたもの>/diff?whitespace=IGNORE_NONE`
+- **版は SHA ではなく版の番号で指す**。本番の qtbase で、同じコミットが 1 つの Change の 2 つの版にあると、SHA で指したときに
+  Gerrit が `Multiple patch sets for "<SHA>": 88508,4; 88508,5` と 404 を返した（20:49〜21:41 に 241 件）。Gerrit の REST の revision-id は版の番号でもよい。
+  答えの中身は同じ版のものなので、取り直さない（それまでに取れたものはそのまま使う）。404 になったものは、取得の後にもう一度動かせば取り直す（§9.6）。
 
 - **`parent` も `base` も付けない**。Gerrit の説明書（`rest-api-changes.html` の List Files）では、マージのコミットで `parent` を付けないと Auto Merge と比べたファイルの一覧になる。
   Get Diff の `parent` は「マージのコミットのレビューのために、比べる親の番号を選ぶ」ものなので、付けなければ一覧と同じ Auto Merge と比べる、と読んだ。

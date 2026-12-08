@@ -191,7 +191,7 @@ class AMJob:
         rl = 0
         recov = 0
         while True:
-            r = client.get_diff(f.change, f.sha, f.path)
+            r = client.get_diff(f.change, f.ps, f.path)     # 版の番号で指す（SHA だと同じコミットの版が 2 つあると 404。2026-12-08）
             self.stats["requests"] += 1
             self._log(f, r)
             if r.kind == OK:

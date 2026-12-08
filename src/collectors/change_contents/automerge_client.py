@@ -65,8 +65,14 @@ def project_change_id(project: str, change: int) -> str:
     return f"{quote(project, safe='')}~{change}"
 
 
-def diff_url(host: str, project: str, change: int, sha: str, path: str) -> str:
-    return (f"{host.rstrip('/')}/changes/{project_change_id(project, change)}/revisions/{sha}"
+def diff_url(host: str, project: str, change: int, ps: int, path: str) -> str:
+    """版は SHA ではなく版の番号で指す（2026-12-08 改めた）。
+
+    同じコミットが 1 つの Change の 2 つの版にあると、SHA で指したときに Gerrit が
+    「Multiple patch sets for "<SHA>": <Change>,4; <Change>,5」と 404 を返すため（本番の qtbase で見つかった）。
+    Gerrit の REST の revision-id は版の番号でもよい。
+    """
+    return (f"{host.rstrip('/')}/changes/{project_change_id(project, change)}/revisions/{int(ps)}"
             f"/files/{quote(path, safe='')}/diff?whitespace=IGNORE_NONE")
 
 
@@ -89,8 +95,8 @@ class DiffClient:
     def _redact(self, text: str) -> str:
         return self.creds.redact(text) if (self.creds and text) else (text or "")
 
-    def get_diff(self, change: int, sha: str, path: str) -> DiffResult:
-        url = diff_url(self.host, self.project, change, sha, path)
+    def get_diff(self, change: int, ps: int, path: str) -> DiffResult:
+        url = diff_url(self.host, self.project, change, ps, path)
         t0 = [0.0]   # 応答の時間だけを測る（間隔の待ちは含めない。2026-12-08 の試しの後に直した）
 
         def call():
