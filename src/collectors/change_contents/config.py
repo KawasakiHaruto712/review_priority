@@ -67,6 +67,31 @@ EST_GB_PER_100K_REFS = 2.0
 # ---- 出力（design.md §5.1）----
 LOCK_SUFFIX = ".lock"
 
+# ---- マージの版の Auto Merge 側（design.md §9。2026-12-08 追加）----
+# 問い合わせの間隔は前の収集のコード（change_collector.py の DEFAULT_REQUEST_DELAY）と同じ 1 秒。
+# 取得先に delay があればそれ（Wikimedia は 8 秒。src/utils/constants.py の GERRIT_PROJECTS）
+AM_DEFAULT_DELAY_SEC = 1.0
+AM_CONNECT_TIMEOUT_SEC = 30         # 1 回の問い合わせの、つながるまでの上限
+AM_READ_TIMEOUT_SEC = 180           # 1 回の問い合わせの、答えを受け取るまでの上限（大きなファイルがあるので長め）
+AM_PROBE_PATH = "/config/server/version"   # 通信が戻ったかの確かめ（change_collector.py と同じ）
+# User-Agent。本人のメールアドレス（CONTACT）は入れない（design.md §2.1・§9.3）
+AM_USER_AGENT = "review-priority-research/1.0 (academic study of code review)"
+AM_RAW_FLUSH_EVERY = 50             # 答えの保存を、この件数ごとに閉じて書き切る（途中で落ちても失うのは最後の数件だけ）
+# 組み立てた Auto Merge のコミットの作者・日時（固定。同じ中身なら同じコミットになるように）
+AM_COMMIT_IDENT = ("automerge", "automerge@localhost")
+AM_COMMIT_DATE = "946684800 +0000"  # 2000-01-01T00:00:00Z
+AM_REF_PREFIX = "refs/automerge"
+
+
+def am_git_dir_name(repo: str) -> str:
+    """Auto Merge 側を置くベアリポジトリの名前（出力先からの相対パス。§9.4）"""
+    return f"automerge_{repo}.git"
+
+
+def am_ref(change: int, ps: int) -> str:
+    """refs/automerge/<下 2 桁>/<Change の番号>/<版の番号>（§9.4）"""
+    return f"{AM_REF_PREFIX}/{change % 100:02d}/{change}/{ps}"
+
 
 def git_dir_name(repo: str) -> str:
     """出力先の中のベアリポジトリの名前（出力先からの相対パス。§5.1）"""

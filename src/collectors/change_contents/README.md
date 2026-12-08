@@ -87,11 +87,41 @@ python -m src.collectors.change_contents.main --out <出力先> --verify-only
 | `fetcher.py` | 1,000 本ずつの取得・30 秒の間隔・失敗の扱い・取り直し・軽い整理 |
 | `ledger.py` | 記録のファイルの書き出しと、再開のときの読み込み・印のファイル |
 | `config.py` | 取得先の URL・ログインの要否・定数 |
+| `automerge.py` | （2026-12-08 追加）Auto Merge 側の入口。表 → 取得 → 組み立てと確かめ・失敗の扱い・再開 |
+| `automerge_targets.py` | （同）親が 2 つの版の、取るファイルの表（design.md §9.2） |
+| `automerge_client.py` | （同）Gerrit の Get Diff の問い合わせ（間隔・ログイン・失敗の種類の見分け） |
+| `automerge_build.py` | （同）Auto Merge 側の組み立て・木と ref・答えの保存（design.md §9.4・§9.5） |
+
+## マージの版の Auto Merge 側（design.md §9。2026-12-08 追加）
+
+親が 2 つの版（マージ）の「変更前」は Gerrit の Auto Merge。git の版の ref には無いので、**Gerrit の REST の Get Diff で 1 ファイルずつ取り**、
+手元で Auto Merge の木を組み立てて `automerge_<リポジトリ>.git` の `refs/automerge/<下 2 桁>/<Change の番号>/<版の番号>` に置く。
+
+```bash
+# 1. 取るファイルの表と件数だけ（外部へのアクセスなし）
+python -m src.collectors.change_contents.automerge --out <出力先> --plan-only
+
+# 2. 試し：リポジトリごとに数十ファイルだけ取り、組み立てて確かめる
+python -m src.collectors.change_contents.automerge --out <出力先> --repos go --limit 30
+
+# 3. 取る（6 件。止まっても同じコマンドで続きから）
+python -m src.collectors.change_contents.automerge --out <出力先>
+
+# 4. 組み立てと確かめだけ（外部へのアクセスなし）
+python -m src.collectors.change_contents.automerge --out <出力先> --verify-only
+```
+
+- `<出力先>` は上の収集と同じ（`<リポジトリ>.git` があること）。収集した版のリポジトリには書き込まない（`automerge_<リポジトリ>.git` から代わりの置き場として読むだけ）。
+- 間隔は 1 回ごとに 1 秒、Wikimedia だけ 8 秒（`src/utils/constants.py` の `GERRIT_PROJECTS`）。取得先どうしは並べ、Qt の 3 件は順番に回す。
+- 取るのは約 3.8 万ファイル。全体で 1 日強（Wikimedia で決まる）。
+- 出力：`automerge_targets_<リポジトリ>.csv`（表）・`automerge_raw_<リポジトリ>.jsonl.gz`（Gerrit の答え）・`automerge_log.csv`（問い合わせごと）・
+  `automerge_failures.csv`（失敗の追記）・`automerge_missing.csv`（作れない版と理由）・`summary.json` の `automerge` の項目。
 
 ## テスト
 
 ```bash
 python -m pytest tests/collectors/test_change_contents.py
+python -m pytest tests/collectors/test_change_contents_automerge.py   # Auto Merge 側（2026-12-08 追加）
 ```
 
 外部へのアクセスはしない。git を使うテストは、テストの中で作る手元のリポジトリ（Gerrit と同じ形の ref を持つ）を取得先にする。
