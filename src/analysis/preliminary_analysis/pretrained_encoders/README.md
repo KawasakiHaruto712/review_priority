@@ -47,6 +47,7 @@ pretrained_encoders/
   build_encoders.py   # エントリ：データ構築 → 事前学習 → seed分保存
   utils/              constants.py（設定の集約）, review_utils.py（bot判定・人間レビュー抽出）
   features/           feature_builder.py（15特徴）, fast_index.py（高速集計）
+    code/             コードの情報から作る 12 個（design.md §13.9。2026-12-08 追加。下の「コードの情報から作る特徴量」）
   labeling/           label_builder.py（reviewed_within_delta, Δ=1日）
   dataset/            record_builder.py（計測点×アクティブ集合）, set_builder.py（TSet）
   model/              set_transformer.py（SetEncoder/Head/Scaler/pretrain/embed_sets/train_probe）
@@ -62,3 +63,26 @@ pretrained_encoders/
 
 ## 備考
 - `build_records`（全履歴の特徴生成）が最も重く数十分かかることがあるが、**一度保存すれば再利用**するため以降は不要。
+
+## コードの情報から作る特徴量（`features/code/`。design.md §13.9。2026-12-08 追加）
+
+塊 3 個・複雑度 3 個・ネストの深さ 3 個・メソッド 3 個の計 12 個を、**版ごとに 1 回**計算して表に置く。
+材料は版の中身（`src/collectors/change_contents/` の出力。マージの版は Auto Merge 側も）。外部へのアクセスはしない。
+
+```bash
+# 試し：go の、Change の番号の下 2 桁が 00 の版だけ
+python3 -m src.analysis.preliminary_analysis.pretrained_encoders.features.code go --shards 0
+
+# 全部の版（6 件。--workers で並べる）
+python3 -m src.analysis.preliminary_analysis.pretrained_encoders.features.code --workers 4
+
+# Auto Merge を取り終えた後などに、取れなかった版のある分だけ計算し直す
+python3 -m src.analysis.preliminary_analysis.pretrained_encoders.features.code --redo-unavailable
+```
+
+- 表：`data/analysis/preliminary_analysis/code_features/<repo>/shards/<下 2 桁>.csv.gz`（1 行 1 版）と `summary.json`。
+  列は Change の番号・版の番号・SHA・状態（`ok`・`unavailable`・`error`）・理由・変更前の種類・12 個・確かめの数。
+- 止まっても、同じコマンドで続きから（書き終えた分は飛ばす）。同時に動かさないよう `<repo>/.lock` を置く。
+- レコードから引くのは `features/code/index.py` の `CodeFeatureIndex`（t の最新の版の値。中身の取れない版なら None ＝ そのレコードを使わない）。
+- **特徴量の表（`feature_table`）にはまだつないでいない**。既存の 55 個と一緒にどう選び直すかを決めてからつなぐ（design.md §13.9.6）。
+- Lizard は 1.26.1 に固定（違えば止める）。
