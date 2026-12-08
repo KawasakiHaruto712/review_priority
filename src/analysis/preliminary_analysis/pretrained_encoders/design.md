@@ -786,6 +786,7 @@ CI の結果を使うのは wikimedia_mediawiki_core・typo3_cms・go の 3 件�
 | i | Lizard の手順 | `FileAnalyzer.analyze_source_code` と同じ手順を写し、RecursionError で止まったかを返す。値は Lizard の `FileAnalyzer` と同じになることをテストで確かめた | ⑥の件数を数えるため |
 | j | git の設定 | 全体・利用者の git の設定を読まない（`GIT_CONFIG_NOSYSTEM`・`GIT_CONFIG_GLOBAL`） | 差分の作り方（アルゴリズムなど）が既定から変わらないように（⑤） |
 | k | 道具の版 | Lizard が 1.26.1 でなければ止める | §13.9.1 |
+| l | 拡張子 `.ts` のファイル（2026-12-09 追記） | **Lizard どおり拡張子で決め、TypeScript として読む**（本人決定）。qt では `.ts` のほとんどが Qt Linguist の翻訳ファイル（中身が `<TS` で始まる XML）だが、見分けない | 出典の無い決まりを足さないため（f と同じ考え）。影響は小さい：Lizard が翻訳ファイルに見つける関数はほぼ無く（2024 年末の qtcreator で 25 個中 5 個・計 11 個）、主に複雑度・ネストの平均の分母に 0 のファイルが入るだけ。塊は元から全テキストを数えるので変わらない。`.ts` に触れる版は qtcreator で 1.0%（2022〜2024 年は 1.5%）、qtbase・qtdeclarative で 0.2% 未満（Gerrit のファイルの一覧で数えた）。中身で見分ける案（GitHub Linguist の見分け方が出典の候補。原文は確かめていない）はとらなかった。影響は論文に限界として書く |
 - **特徴量の表（`feature_table`）にはまだつないでいない**。つなぐと 67 個の表の列と指紋が変わるので、§13.9.6 の 3 を決めてから行う。
 
 **f の測定（2026-12-09）**
