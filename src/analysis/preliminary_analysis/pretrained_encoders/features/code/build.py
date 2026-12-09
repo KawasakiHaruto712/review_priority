@@ -201,7 +201,7 @@ def run_shard(repo: str, contents_dir: str, out_dir: str, shard: int, versions: 
     os.replace(tmp, path)
     counts = Counter(r["status"] for r in rows)
     return {"shard": shard, "rows": len(rows), "counts": dict(counts), "sec": round(time.perf_counter() - t0, 1),
-            "cache_hits": reader.cache.hits, "cache_misses": reader.cache.misses}
+            "cache_hits": reader.cache.hits, "cache_misses": reader.cache.misses, "isolated_files": reader.cache.isolated}
 
 
 def read_shard(path: Path) -> list[dict]:
@@ -266,6 +266,7 @@ def build_repo(repo: str, contents_dir: Path = C.CONTENTS_DIR, out_root: Path = 
         am_refs = automerge_refs(contents_dir / am_git_dir_name(repo))
         logger.info(f"[{repo}] 版 {len(targets)}・分けた数 {len(by_shard)}・今回計算する {len(todo)}・"
                     f"Auto Merge の ref {len(am_refs)}")
+        isolated = 0
         if todo:
             with ProcessPoolExecutor(max_workers=max(1, workers)) as ex:
                 futs = {ex.submit(run_shard, repo, str(contents_dir), str(out_dir), s, by_shard[s], am_refs): s
@@ -274,11 +275,14 @@ def build_repo(repo: str, contents_dir: Path = C.CONTENTS_DIR, out_root: Path = 
                     s = futs[fut]
                     try:
                         r = fut.result()
-                        logger.info(f"[{repo}] {k}/{len(todo)} 下 2 桁 {s:02d}：{r['rows']} 版 {r['counts']}・{r['sec']} 秒")
+                        isolated += r["isolated_files"]
+                        logger.info(f"[{repo}] {k}/{len(todo)} 下 2 桁 {s:02d}：{r['rows']} 版 {r['counts']}・{r['sec']} 秒・"
+                                    f"別プロセスで読んだファイル {r['isolated_files']}")
                     except Exception:
                         logger.exception(f"[{repo}] 下 2 桁 {s:02d} が失敗しました（書いていません。もう一度動かせば計算します）")
         summary = summarize(repo, out_dir, targets, by_shard)
-        summary.update({"elapsed_sec_this_run": round(time.perf_counter() - t0, 1), "contents_dir": _rel(contents_dir)})
+        summary.update({"elapsed_sec_this_run": round(time.perf_counter() - t0, 1), "contents_dir": _rel(contents_dir),
+                        "isolate_bytes": C.ISOLATE_BYTES, "isolated_files_this_run": isolated})
         with open(out_dir / "summary.json", "w", encoding="utf-8") as fh:
             json.dump(summary, fh, ensure_ascii=False, indent=2)
         return summary

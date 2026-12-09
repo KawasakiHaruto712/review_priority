@@ -86,3 +86,6 @@ python3 -m src.analysis.preliminary_analysis.pretrained_encoders.features.code -
 - レコードから引くのは `features/code/index.py` の `CodeFeatureIndex`（t の最新の版の値。中身の取れない版なら None ＝ そのレコードを使わない）。
 - **特徴量の表（`feature_table`）にはまだつないでいない**。既存の 55 個と一緒にどう選び直すかを決めてからつなぐ（design.md §13.9.6）。
 - Lizard は 1.26.1 に固定（違えば止める）。
+- 中身が 512 KiB を超えるファイルは、使い捨ての別プロセスで Lizard に読ませる（`features/code/lizard_isolated.py`。値は同じ）。
+  大きいファイルを読むメモリが返されずに積み上がり、qtcreator を 6 プロセスで回したときにメモリが足りなくなったため（design.md §13.9.7 m）。
+  別プロセスで読んだ数は、組ごとのログと `summary.json` の `isolated_files_this_run` に出る。

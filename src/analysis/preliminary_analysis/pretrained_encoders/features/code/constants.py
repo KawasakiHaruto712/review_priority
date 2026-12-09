@@ -25,6 +25,7 @@ REGULAR_MODES = {"100644", "100755"}                          # Lizard に渡す
 # 表
 SHARDS = 100                         # Change の番号の下 2 桁で分ける（1 つずつ書き終えるので、止まっても続きから）
 CACHE_FILES = 20_000                 # Lizard の結果を覚えておくファイルの数（中身の SHA ごと。プロセスごと）
+ISOLATE_BYTES = 512 * 1024           # 中身がこれを超えるファイルは使い捨ての別プロセスで Lizard に読ませる（design §13.9.7 m。メモリを OS に返すため）
 
 # 版の状態
 STATUS_OK = "ok"

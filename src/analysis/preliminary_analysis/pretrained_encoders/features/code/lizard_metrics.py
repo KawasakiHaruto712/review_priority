@@ -6,6 +6,8 @@
   読めなければ UTF-8 で読めないバイトを捨てて読む。Lizard は既定の文字コード（この Mac では UTF-8）で読むが、
   機械によって変わらないように UTF-8 に固定する。
 - 解析は `FileAnalyzer.analyze_source_code` と同じ手順。RecursionError で止まったら、道具どおり途中までの値を使い、止まったことを返す（⑥）。
+- 中身が `C.ISOLATE_BYTES` を超えるファイルは、`MetricsCache` が使い捨ての別プロセス（`lizard_isolated`）で同じ `analyze` を呼ぶ
+  （design §13.9.7 m。大きいファイルを読むメモリが OS に返されず積み上がるのを防ぐ）。
 """
 from __future__ import annotations
 
@@ -92,12 +94,15 @@ class MetricsCache:
     """中身の SHA とファイル名ごとに Lizard の結果を覚える（同じファイルの同じ中身は版をまたいで何度も出るため）。
 
     ファイル名も鍵に入れる（読み手は名前で決まるので、同じ中身でも名前が違えば結果が違いうる）。
+    中身が isolate_bytes を超えるファイルは、使い捨ての別プロセスで読む（design §13.9.7 m。値は同じ）。
     """
 
-    def __init__(self, size: int = C.CACHE_FILES):
+    def __init__(self, size: int = C.CACHE_FILES, isolate_bytes: int = C.ISOLATE_BYTES):
         self.size = size
+        self.isolate_bytes = isolate_bytes
         self._d: OrderedDict[tuple[str, str], FileMetrics] = OrderedDict()
         self.hits = self.misses = 0
+        self.isolated = 0                         # 別プロセスで読んだファイルの数
 
     def get(self, sha: str, path: str, read_blob) -> FileMetrics | None:
         if reader_for(path) is None:
@@ -109,7 +114,14 @@ class MetricsCache:
             self.hits += 1
             return got
         self.misses += 1
-        got = analyze(path, read_blob(sha))
+        data = read_blob(sha)
+        if len(data) > self.isolate_bytes:
+            from src.analysis.preliminary_analysis.pretrained_encoders.features.code.lizard_isolated import analyze_isolated
+            self.isolated += 1
+            got = analyze_isolated(path, data)
+        else:
+            got = analyze(path, data)
+        del data
         self._d[key] = got
         if len(self._d) > self.size:
             self._d.popitem(last=False)
