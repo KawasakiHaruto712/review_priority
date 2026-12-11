@@ -4,7 +4,7 @@
 バイナリは `@@` が出ないので塊 0。git の設定（全体・利用者）は読まない（既定から変わらないように）。
 
 出力は `--patch-with-raw -z`：先に変えたファイルの一覧（-z なので名前は区切り文字 NUL で、引用符で囲まれない）、
-続いて同じ順でファイルごとの差分（`diff --git` で始まる）。差分の中の行は必ず ` `・`+`・`-`・`\\` のどれかで始まるので、
+続いて同じ順でファイルごとの差分（`diff --git` で始まる。種類の変更 T だけは削除と追加の 2 つ）。差分の中の行は必ず ` `・`+`・`-`・`\\` のどれかで始まるので、
 行頭の `diff --git ` と `@@ ` は見出しとして見分けられる。
 """
 from __future__ import annotations
@@ -96,10 +96,17 @@ def parse(out: bytes) -> list[FilePair]:
     if patch.startswith(b"\0"):
         patch = patch[1:]
     sections = _split_sections(patch)
-    if len(sections) != len(pairs):
-        raise DiffError(f"差分の数（{len(sections)}）が変えたファイルの数（{len(pairs)}）と合いません")
-    for pair, lines in zip(pairs, sections):
-        _read_hunks(pair, lines)
+    # 種類の変更（T）は、一覧では 1 行なのに、本文は「変更前の削除」と「今の追加」の 2 つに分かれて出る
+    # （git は種類の違うもの同士の中身を比べない）。T の 1 行に本文の 2 つを組にする（design.md §13.9.7 n）
+    expected = sum(2 if p.status == "T" else 1 for p in pairs)
+    if len(sections) != expected:
+        raise DiffError(f"差分の数（{len(sections)}）が変えたファイルの数から見込んだ数（{expected}。"
+                        f"ファイル {len(pairs)}・うち種類の変更 {expected - len(pairs)}）と合いません")
+    k = 0
+    for pair in pairs:
+        for _ in range(2 if pair.status == "T" else 1):
+            _read_hunks(pair, sections[k])
+            k += 1
     return pairs
 
 
