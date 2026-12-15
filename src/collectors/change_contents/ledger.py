@@ -54,6 +54,33 @@ class Ledger:
                 for r in rows:
                     w.writerow({k: r.get(k, "") for k in fields})
 
+    def append_csv(self, name: str, fields: List[str], rows: Iterable[Dict[str, Any]]) -> None:
+        """追記の CSV（2026-12-08 追加。Auto Merge の記録 §9.7 に使う）"""
+        self._append(name, fields, rows)
+
+    def read_csv(self, name: str) -> List[Dict[str, str]]:
+        path = self.out / name
+        if not path.exists():
+            return []
+        with open(path, encoding="utf-8", newline="") as fh:
+            return list(csv.DictReader(fh))
+
+    def rewrite_csv_for_repo(self, name: str, fields: List[str], repo: str, rows: List[Dict[str, Any]]) -> None:
+        """対象のリポジトリの行だけを書き直す（missing.csv と同じやり方。2026-12-08 追加）"""
+        path = self.out / name
+        with self._lock:
+            kept: List[Dict[str, Any]] = []
+            if path.exists():
+                with open(path, encoding="utf-8", newline="") as fh:
+                    kept = [r for r in csv.DictReader(fh) if r["repo"] != repo]
+            tmp = Path(str(path) + ".tmp")
+            with open(tmp, "w", encoding="utf-8", newline="") as fh:
+                w = csv.DictWriter(fh, fieldnames=fields)
+                w.writeheader()
+                for r in kept + rows:
+                    w.writerow({k: r.get(k, "") for k in fields})
+            os.replace(tmp, path)
+
     def log_fetch(self, **row: Any) -> None:
         row.setdefault("time", now_str())
         self._append("fetch_log.csv", FETCH_LOG_FIELDS, [row])

@@ -5,6 +5,7 @@ dotenv==0.9.9
 gitdb==4.0.12
 GitPython==3.1.44
 idna==3.10
+lizard==1.26.1
 numpy==2.2.5
 pandas==2.2.3
 python-dateutil==2.9.0.post0
