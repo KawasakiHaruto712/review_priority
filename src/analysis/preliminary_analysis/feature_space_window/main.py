@@ -72,7 +72,13 @@ def run(project: str, versions: list[str], n_seeds: int | None, sizes: list[int]
     result_writer.save_run_meta(project, seeds, sizes, list(version_eval), device=str(device))
 
 
+UNSUPPORTED_MESSAGE = ("feature_space_window は 12/16 の特徴量の選び直し（リポジトリごとの特徴量）に対応していません"
+                       "（直さないと決めた分析。pretrained_encoders/design.md §16.5）。")
+
+
 def main() -> None:
+    # 2026-12-16（pretrained_encoders/design.md §16.5）：選び直しに合わせて直さないので、入口ですぐ止める
+    sys.exit(UNSUPPORTED_MESSAGE)
     ap = argparse.ArgumentParser(description="feature_space_window：特徴空間で近い過去の日で probe を学習する（RQ2）")
     ap.add_argument("--mode", choices=["run", "plot", "rank", "report", "matrix", "select"], default="run",
                     help="rank は順位の集計（§5.1）、report は 6 件をまとめた報告用の表（run・rank の後。§5.2）、"

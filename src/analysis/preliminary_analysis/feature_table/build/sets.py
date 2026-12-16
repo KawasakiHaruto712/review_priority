@@ -12,7 +12,6 @@ import numpy as np
 
 from src.analysis.preliminary_analysis.pretrained_encoders.dataset.record_builder import daily_grid
 from src.analysis.preliminary_analysis.pretrained_encoders.dataset.set_builder import TSet
-from src.analysis.preliminary_analysis.pretrained_encoders.features.feature_set import MODEL_FEATURES
 from src.analysis.preliminary_analysis.pretrained_encoders.utils import constants as pre
 
 
@@ -21,7 +20,7 @@ def _select_columns(tab: dict, features: list[str]) -> np.ndarray:
     pos = {n: i for i, n in enumerate(names)}
     missing = [n for n in features if n not in pos]
     if missing:
-        raise KeyError(f"表にない特徴量: {missing}（MODEL_FEATURES は表の 79 個の名前だけにする）")
+        raise KeyError(f"表にない特徴量: {missing}（特徴量の一覧は表の 79 個の名前だけにする。pretrained_encoders/features/feature_set.py）")
     return tab["features"][:, [pos[n] for n in features]]
 
 
@@ -37,9 +36,12 @@ def range_mask(tab: dict, pool_start: datetime | None, cycle_end: datetime | Non
 
 
 def day_sets_from_table(tab: dict, pool_start: datetime | None = None, cycle_end: datetime | None = None,
-                        features: list[str] | None = None, max_set_size: int | None = None) -> list[TSet]:
-    """表の行を t の日付でまとめた集合（t 昇順）。集合の中は (t, 番号) の順（表の並びのまま）。特徴量は numpy の配列。"""
-    features = MODEL_FEATURES if features is None else features
+                        *, features: list[str], max_set_size: int | None = None) -> list[TSet]:
+    """表の行を t の日付でまとめた集合（t 昇順）。集合の中は (t, 番号) の順（表の並びのまま）。特徴量は numpy の配列。
+
+    features：モデルに入れる特徴量の並び（必ず渡す。model_features(project) か、読み込んだエンコーダの config["feature_names"]。
+    2026-12-16 に、省いたとき 6 件共通の一覧を使う既定をやめた。pretrained_encoders/design.md §16.3）。
+    """
     mask = range_mask(tab, pool_start, cycle_end)
     idx = np.flatnonzero(mask)
     feats = _select_columns(tab, features)[idx]

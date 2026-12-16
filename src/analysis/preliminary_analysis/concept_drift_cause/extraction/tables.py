@@ -19,8 +19,10 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from src.analysis.preliminary_analysis.concept_drift_cause.io.ig_store import feature_columns
 from src.analysis.preliminary_analysis.concept_drift_cause.utils import constants
-from src.analysis.preliminary_analysis.pretrained_encoders.model.set_transformer import FEATURE_NAMES
+
+# 特徴量の列は、渡された ig_daily の表から取る（リポジトリごとに違う。pretrained_encoders/design.md §16.4。2026-12-16）
 
 logger = logging.getLogger(__name__)
 
@@ -45,19 +47,19 @@ def accuracy_by_cell(daily: pd.DataFrame, days_by_cell: dict) -> dict:
     return out
 
 
-def _cell_frame(rows: pd.DataFrame) -> dict:
-    """1 セルぶんの行（評価日ごと）→ 特徴量ごとの平均・std・寄与率 ＋ 日数。"""
-    feats = rows[list(FEATURE_NAMES)]
+def _cell_frame(rows: pd.DataFrame, names: list[str]) -> dict:
+    """1 セルぶんの行（評価日ごと）→ 特徴量ごとの平均・std・寄与率 ＋ 日数。names：特徴量の列（ig_daily の並び）。"""
+    feats = rows[names]
     mean = feats.mean(axis=0)
-    std = feats.std(axis=0, ddof=1) if len(feats) > 1 else pd.Series(np.nan, index=FEATURE_NAMES)
+    std = feats.std(axis=0, ddof=1) if len(feats) > 1 else pd.Series(np.nan, index=names)
     total = float(mean.sum())
     # 寄与率は生の値から復元できるので保存はしないが、ここで出す（§9.1）
-    share = mean / total if total != 0 else pd.Series(np.nan, index=FEATURE_NAMES)
+    share = mean / total if total != 0 else pd.Series(np.nan, index=names)
     absmean = feats.abs().mean(axis=0)     # 評価日を通した寄与の絶対値の平均（図の上位の選び方。§9.4.3）
-    top = list(absmean.sort_values(ascending=False, kind="stable").index[:constants.PLOT_TOP_N or len(FEATURE_NAMES)])
+    top = list(absmean.sort_values(ascending=False, kind="stable").index[:constants.PLOT_TOP_N or len(names)])
     out = {"n_days": int(len(rows)), "n_changes": float(rows["n_changes"].mean()),
            "sum_ig": total, "top_features": ";".join(top)}     # 図に並べる上位（順位の順）
-    for f in FEATURE_NAMES:
+    for f in names:
         out[f] = float(mean[f])
         out[f"{f}_std"] = float(std[f])
         out[f"{f}_share"] = float(share[f])
@@ -75,6 +77,7 @@ def build_table(ig_daily: pd.DataFrame, daily_metrics: pd.DataFrame,
     probe = ig_daily[(ig_daily["head"] == "probe") & (ig_daily["group"] == group)]
     if probe.empty:
         return pd.DataFrame()
+    names = feature_columns(ig_daily)
     if head == "probe":
         rows = probe
     else:
@@ -91,7 +94,7 @@ def build_table(ig_daily: pd.DataFrame, daily_metrics: pd.DataFrame,
     out = []
     for (dist, pos), sub in rows.groupby(["distance", "position"]):
         rec = {"distance": dist, "position": int(pos), **acc.get((dist, pos), {}),
-               **_cell_frame(sub)}
+               **_cell_frame(sub, names)}
         out.append(rec)
     df = pd.DataFrame(out)
     if df.empty:
@@ -118,13 +121,14 @@ def build_compare(ig_daily: pd.DataFrame, position: int, ref: int, other: int, g
     if a.empty or b.empty:
         return pd.DataFrame()
     ra, rb = f"{prefix}{ref}", f"{prefix}{other}"
+    names = feature_columns(ig_daily)
 
     def _std(rows):
-        return rows[list(FEATURE_NAMES)].std(axis=0, ddof=1) if len(rows) > 1 else pd.Series(np.nan, index=FEATURE_NAMES)
+        return rows[names].std(axis=0, ddof=1) if len(rows) > 1 else pd.Series(np.nan, index=names)
 
-    df = pd.DataFrame({"feature": list(FEATURE_NAMES),
-                       f"{ra}_mean": a[list(FEATURE_NAMES)].mean(axis=0).values, f"{ra}_std": _std(a).values,
-                       f"{rb}_mean": b[list(FEATURE_NAMES)].mean(axis=0).values, f"{rb}_std": _std(b).values})
+    df = pd.DataFrame({"feature": names,
+                       f"{ra}_mean": a[names].mean(axis=0).values, f"{ra}_std": _std(a).values,
+                       f"{rb}_mean": b[names].mean(axis=0).values, f"{rb}_std": _std(b).values})
     df[f"diff({ra}-{rb})"] = df[f"{ra}_mean"] - df[f"{rb}_mean"]
     df[f"{ra}_n_days"] = int(a["day"].nunique())
     df[f"{rb}_n_days"] = int(b["day"].nunique())
@@ -169,8 +173,9 @@ def judgment_values(ig_daily: pd.DataFrame, distance, position: int) -> pd.DataF
     正例・負例の両方がある日だけ。"""
     p = ig_daily[(ig_daily["head"] == "probe") & (ig_daily["distance"].astype(str) == str(distance))
                  & (ig_daily["position"].astype(int) == int(position))]
-    pos = p[p["group"] == "pos"].set_index(p[p["group"] == "pos"]["day"].astype(str))[list(FEATURE_NAMES)]
-    neg = p[p["group"] == "neg"].set_index(p[p["group"] == "neg"]["day"].astype(str))[list(FEATURE_NAMES)]
+    names = feature_columns(ig_daily)
+    pos = p[p["group"] == "pos"].set_index(p[p["group"] == "pos"]["day"].astype(str))[names]
+    neg = p[p["group"] == "neg"].set_index(p[p["group"] == "neg"]["day"].astype(str))[names]
     pos, neg = pos.align(neg, join="inner", axis=0)
     return pos - neg
 
@@ -183,7 +188,7 @@ def build_judgment(a: pd.DataFrame, b: pd.DataFrame, label_a: str, label_b: str)
         return pd.DataFrame()
     pa, pb = a.align(b, join="inner", axis=0)
     rows = []
-    for f in FEATURE_NAMES:
+    for f in a.columns:      # judgment_values の列＝特徴量（§16.4）
         diff = (pb[f] - pa[f]).dropna()
         pv = float(wilcoxon(diff).pvalue) if len(diff) and (diff != 0).any() else np.nan
         rows.append({"feature": f,

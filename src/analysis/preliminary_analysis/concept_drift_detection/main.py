@@ -37,6 +37,7 @@ from src.analysis.preliminary_analysis.concept_drift_detection.visualization imp
 from src.analysis.preliminary_analysis.pretrained_encoders import build_encoders
 from src.analysis.preliminary_analysis.pretrained_encoders.dataset import record_builder, set_builder
 from src.analysis.preliminary_analysis.pretrained_encoders.features import feature_builder
+from src.analysis.preliminary_analysis.pretrained_encoders.features.feature_set import model_features
 from src.analysis.preliminary_analysis.pretrained_encoders.io import store
 from src.analysis.preliminary_analysis.pretrained_encoders.model import set_transformer as st
 from src.analysis.preliminary_analysis.pretrained_encoders.utils import constants as pre_constants
@@ -136,7 +137,10 @@ def analyze(table, rel_df, project, versions, out_root):
                     f"評価 {cycle_len if thirds else step * grid} 日）")
         logger.info(f"--- {project} {version}（サイクル {cs_R.date()}〜{ce_R.date()} / "
                     f"レコード生成 {rec_start.date()} から）---")
+        # 特徴量はそのリポジトリの一覧（load_pretrained が保存したエンコーダの並びと同じことを確かめ済み。
+        # pretrained_encoders/design.md §16.4。2026-12-16）
         day_sets = {s.t.date(): s for s in day_sets_from_table(table, rec_start, ce_R,
+                                                                 features=model_features(project),
                                                                  max_set_size=constants.MAX_SET_SIZE)}
         positions = (binning.position_by_fraction(ce_R, cycle_len, grid, constants.BIN_DAY_ALIGNED) if thirds
                      else binning.position_of_days(ce_R, step, grid, constants.BIN_DAY_ALIGNED))

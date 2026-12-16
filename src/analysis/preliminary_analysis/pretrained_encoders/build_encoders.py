@@ -3,7 +3,8 @@
 流れ（上から順に追える構成）:
   1. 締め切り（PROJECTS[project] の cutoff リリース日）を決める
   2. feature_table の事前学習の表（プロジェクト開始 〜 締め切り）から pretraining 集合を作る
-     （2026-10-18 改めた。表がなければ作り、作った条件の指紋が違えば止める。特徴量は MODEL_FEATURES）
+     （2026-10-18 改めた。表がなければ作り、作った条件の指紋が違えば止める。特徴量はそのリポジトリの一覧
+      model_features(project)。2026-12-16。design.md §16）
   3. N 個（seed 違い）のエンコーダ＋汎用ヘッドを事前学習して保存
 
 実行（2026-10-22：--variant が必須になった。posw ＝ 重みあり版、base ＝ 重みなし版。design.md §15.2）:
@@ -22,6 +23,7 @@ import pandas as pd
 
 from src.analysis.background_problem.common.data_loader import load_release_dates
 from src.analysis.preliminary_analysis.pretrained_encoders.dataset import set_builder
+from src.analysis.preliminary_analysis.pretrained_encoders.features.feature_set import model_features
 from src.analysis.preliminary_analysis.pretrained_encoders.io import store
 from src.analysis.preliminary_analysis.pretrained_encoders.model import set_transformer as st
 from src.analysis.preliminary_analysis.pretrained_encoders.utils import constants, parallel, variant
@@ -74,12 +76,13 @@ def build_and_save(project: str, n: int | None = None, seed_indices=None) -> lis
     from src.analysis.preliminary_analysis.feature_table.build import ensure_table
     from src.analysis.preliminary_analysis.feature_table.build.sets import day_sets_from_table
 
+    features = model_features(project)   # そのリポジトリの一覧（なければ止める。design.md §16.1）
     tab = ensure_table(project, "pretrain", rel_df=rel_df)
-    pre_sets = day_sets_from_table(tab, max_set_size=constants.MAX_SET_SIZE)
+    pre_sets = day_sets_from_table(tab, features=features, max_set_size=constants.MAX_SET_SIZE)
     del tab
     logger.info(f"事前学習データ: 〜 {cutoff_dt.date()}（cutoff={cutoff_label}）。集合数: {len(pre_sets)}"
-                f"（総レコード {set_builder.count_records(pre_sets)}、特徴量 {st.FEATURE_DIM} 個）")
-    scaler = st.Scaler.fit(pre_sets)
+                f"（総レコード {set_builder.count_records(pre_sets)}、特徴量 {len(features)} 個）")
+    scaler = st.Scaler.fit(pre_sets, len(features))
 
     # 3. 版の種類（2026-10-22。design.md §15.2・§15.3）：重みあり版は正例の重み w ＝ 負例 ÷ 正例（事前学習の区間の Change × 日）
     v = constants.ENCODER_VARIANT
