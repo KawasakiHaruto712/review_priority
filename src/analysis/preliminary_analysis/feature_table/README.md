@@ -62,25 +62,28 @@ tab["features"], tab["feature_names"], tab["filled"], tab["t"], tab["label"]
 
 集合（その日に Open なチケット）は、`t` の日付で行をまとめれば事前学習と同じに作れる。
 
-## 相関で絞る（`selection/`。design.md §3）
+## 特徴量の選び直し（`selection/`。design.md §3.5。2026-12-16 から）
 
-1. 表の全レコードの、代わりの値で埋めた後の値で、リポジトリごとに Spearman の順位相関を出す（値が一定の列は ρ が出ない → 「どれとも相関が強くない」と扱う）。
-2. 6 件をまとめて「相関が強い組」（|ρ| ≥ 0.7）を決める。決まりは次の 5 通りを全部出す。**採るのは `ratio`**（2026-10-18 決定）。ほかの 4 通りは参考。
-   - `ratio`：|ρ| ≥ 0.7 になったリポジトリが、ρ が出るリポジトリの 2/3 以上（6 件そろう組は 6 件中 4 件以上。CI の列のように 3 件でしか ρ が出ない組は 3 件中 2 件以上）
-   - `majority3`・`majority4`・`majority5`：|ρ| ≥ 0.7 になったリポジトリが k 件以上（ρ が出ないリポジトリは「0.7 未満」に数える）
-   - `mean`：6 件の |ρ| の平均が 0.7 以上（ρ が出ないリポジトリを除いた平均）
-3. **AutoSpearman の 1 段目**（Jiarpakdee ら 2018）：強い組から順に、組の外の特徴量との |ρ| の平均（リポジトリごとの平均を 6 件で平均）が小さい方を残し、大きい方を落とす。VIF の 2 段目は使わない（前例 Khatoonabadi 2024）。
+79 個から、**リポジトリごと**に次の順で外す。6 件をまとめる決まり（過半数 k・平均・割合 2/3 の `ratio`）は使わない。
+
+1. **代わりの値が 1 件でも入る特徴量**：事前学習の表と評価期間の表の両方の印（`filled`）で数える。出典のある代わりの値でも外す。
+2. **値が一定の列**：事前学習の表で値が 1 種類しかない列（AutoSpearman どおり）。
+3. **相関**：残った候補だけで、事前学習の表の全レコードから Spearman の順位相関を出し、|ρ| ≥ 0.7 の組に
+   **AutoSpearman の 1 段目**（Jiarpakdee ら 2018）を当てる。強い組から順に、組の外の特徴量との |ρ| の平均が小さい方を残し、大きい方を落とす。
+   VIF の 2 段目は使わない（前例 Khatoonabadi 2024）。
+
+残った一覧は `pretrained_encoders/features/feature_set.py` にリポジトリごとに書く（実行の後に照らし合わせてから）。
 
 ### 出力
 
 ```
 data/analysis/preliminary_analysis/feature_table/selection/
-  corr_<project>.csv      # リポジトリごとの順位相関行列（67 × 67）
-  pairs.csv               # 組ごとの 6 件の ρ・|ρ| ≥ 0.7 の件数・ρ が出る件数・|ρ| の平均・それぞれの「組の外との |ρ| の平均」
-  selected.csv            # 特徴量ごとに、5 通りの決まりで残るか（1）落ちるか（0）。採るのは ratio の列
-  steps_<決まり>.csv      # AutoSpearman の手順の記録（組・|ρ| の平均・それぞれの「組の外との平均」・残した方と落とした方）
-  feature_summary.csv     # 特徴量ごと・リポジトリごとの、代わりの値を入れた割合と 0 でない値の割合
-  selection_meta.json     # 使った表の作った条件と、閾値・決まり・採った決まり（ratio）
+  corr_<project>.csv      # そのリポジトリの候補（1・2 の後）どうしの順位相関行列
+  pairs_<project>.csv     # そのリポジトリの |ρ| ≥ 0.7 の組と、それぞれの「組の外との |ρ| の平均」
+  steps_<project>.csv     # AutoSpearman の手順の記録（組・ρ・それぞれの「組の外との平均」・残した方と落とした方）
+  selected.csv            # リポジトリ × 79 個ごとに、残るか（kept）・落ちた理由（filled／constant／correlation）・どれとの組で落ちたか
+  feature_summary.csv     # リポジトリ × 79 個ごとの、代わりの値を入れた割合（事前学習・評価期間）と 0 でない値の割合
+  selection_meta.json     # 使った 2 つの表の作った条件と、閾値・残った数
 ```
 
 ## ディレクトリ構成
@@ -88,14 +91,14 @@ data/analysis/preliminary_analysis/feature_table/selection/
 ```
 feature_table/
   design.md            # 設計書
-  constants.py         # 置き場所・79 個と 20 個の並び・閾値・決まり
+  constants.py         # 置き場所・79 個と 20 個の並び・閾値
   build/
     table.py           # build_arrays（表の配列を作る）, save_table, load_table, build_meta, build_project
     __main__.py        # 表を作るエントリ
   selection/
-    autospearman.py    # spearman_matrix, aggregate（6 件のまとめ）, auto_spearman（1 段目）
-    run.py             # 表を読んで相関を出し、結果を書く
-    __main__.py        # 相関で絞るエントリ
+    autospearman.py    # spearman_matrix, strong_pairs, other_mean, auto_spearman（1 件のリポジトリの 1 段目）
+    run.py             # 2 つの表を読み、リポジトリごとに選び直して結果を書く（select_project）
+    __main__.py        # 選び直しのエントリ
 ```
 
 ## 後回しにしていること（design.md §2.7）

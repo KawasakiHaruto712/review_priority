@@ -36,7 +36,4 @@ PERIODS = (PERIOD_PRETRAIN, PERIOD_EVAL)
 
 # ── 相関で絞る（§3） ──────────────────────────────────
 SPEARMAN_THRESHOLD = 0.7      # |ρ| ≥ 0.7（AutoSpearman・Kraemer ら 2003）
-MAJORITY_KS = (3, 4, 5)       # 過半数の決まり：|ρ| ≥ 0.7 のリポジトリが k 件以上
-RATIO = (2, 3)                # 割合の決まり：|ρ| ≥ 0.7 のリポジトリが、ρ が出るリポジトリの 2/3 以上（§3.2 の 4。2026-10-20 追加）
-RULES = [f"majority{k}" for k in MAJORITY_KS] + ["mean", "ratio"]
-ADOPTED_RULE = "ratio"        # 採った決まり（2026-10-18 本人判断）。ほかは参考
+# 6 件をまとめる決まり（過半数 k・平均・割合 2/3 の ratio）は 2026-12-16 に消した。相関はリポジトリごとに見る（§3.5 の 4・6）
