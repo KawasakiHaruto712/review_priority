@@ -21,7 +21,7 @@ def _select_columns(tab: dict, features: list[str]) -> np.ndarray:
     pos = {n: i for i, n in enumerate(names)}
     missing = [n for n in features if n not in pos]
     if missing:
-        raise KeyError(f"表にない特徴量: {missing}（MODEL_FEATURES は表の 67 個の名前だけにする）")
+        raise KeyError(f"表にない特徴量: {missing}（MODEL_FEATURES は表の 79 個の名前だけにする）")
     return tab["features"][:, [pos[n] for n in features]]
 
 

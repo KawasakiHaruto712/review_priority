@@ -1,6 +1,6 @@
 # feature_table
 
-候補の特徴量 67 個（既存の 15 個 ＋ 新しい 52 個）を、6 件のリポジトリの事前学習の区間で計算して**表として書き出し**（`build/`）、
+候補の特徴量 79 個（既存の 15 個 ＋ 新しい 52 個 ＋ コードの情報の 12 個。コードの 12 個は 2026-12-16 追加）を、6 件のリポジトリの事前学習の区間で計算して**表として書き出し**（`build/`）、
 その表を読んで**相関の強い特徴量を落とす**（`selection/`）ためのディレクトリ。
 
 - 表は、相関で絞ったあとも事前学習・lookback_window・concept_drift_detection・concept_drift_cause が共通に読めるように、どの段階にも属さない場所に置く。
@@ -33,8 +33,12 @@ project を指定しなければ、`pretrained_encoders/utils/constants.py` の 
 | `change_id` | int64 | チケットの番号 |
 | `t`・`created`・`decision_time`・`open_until` | datetime64[us] | 予測の時点・作成・最後に閉じた時刻・t を含む Open の期間の終わり（ないものは NaT） |
 | `label` | float64 | 正解ラベル（t から 1 日以内に人のレビューが付くか） |
-| `features` | float64（行数 × 67） | 並びは `feature_names`（既存 15 → チケット自身 13 → 開発状況 22 → 待っている間 17） |
+| `features` | float64（行数 × 79） | 並びは `feature_names`（既存 15 → チケット自身 13 → 開発状況 22 → 待っている間 17 → コードの情報 12） |
 | `filled` | bool（行数 × 20） | 並びは `filled_names`。値が出せずに代わりの値を入れたら True。**モデルには入れない**（相関で絞るときの帳簿と、論文に書く割合のため） |
+
+- コードの情報の 12 個は、版ごとの表（`data/analysis/preliminary_analysis/code_features/<repo>/shards/`）から、t の時点で最新の版の値を引く。
+  最新の版の中身が取れないレコードは表に入れず、数を `<期間>_meta.json` の `result.code_unavailable_records` に残す（design.md §2.2）。
+  版ごとの表が 100 分そろっていない・`error` の版があるときは、表を作らずに止まる。
 
 - 形式は numpy の npz（圧縮なし）、精度は float64。作るときはレコードを溜めず、数値の配列のかたまりへ詰めながら作る（メモリ 16 GB で qtbase の約 337 万件を扱うため）。
 
@@ -51,7 +55,7 @@ data/analysis/preliminary_analysis/feature_table/table/<project>/
 ```python
 from src.analysis.preliminary_analysis.feature_table.build import load_table
 
-tab = load_table("qtbase")                                          # 67 個すべて
+tab = load_table("qtbase")                                          # 79 個すべて
 tab = load_table("qtbase", features=["lines_added", "dir_count"])   # 列を選ぶ（並びは指定どおり）
 tab["features"], tab["feature_names"], tab["filled"], tab["t"], tab["label"]
 ```
@@ -84,7 +88,7 @@ data/analysis/preliminary_analysis/feature_table/selection/
 ```
 feature_table/
   design.md            # 設計書
-  constants.py         # 置き場所・67 個と 20 個の並び・閾値・決まり
+  constants.py         # 置き場所・79 個と 20 個の並び・閾値・決まり
   build/
     table.py           # build_arrays（表の配列を作る）, save_table, load_table, build_meta, build_project
     __main__.py        # 表を作るエントリ

@@ -1,4 +1,5 @@
 """feature_table の設定値（design.md）。"""
+from src.analysis.preliminary_analysis.pretrained_encoders.features.code.constants import CODE_FEATURES
 from src.analysis.preliminary_analysis.pretrained_encoders.features.extra.status import STATUS_FEATURES
 from src.analysis.preliminary_analysis.pretrained_encoders.features.extra.ticket import TICKET_FEATURES
 from src.analysis.preliminary_analysis.pretrained_encoders.features.extra.waiting import WAITING_FEATURES
@@ -11,8 +12,10 @@ TABLE_ROOT = OUTPUT_ROOT / "table"            # 表：<TABLE_ROOT>/<project>/pre
 SELECTION_ROOT = OUTPUT_ROOT / "selection"    # 相関の結果
 
 # ── 表の列（§2.2） ────────────────────────────────────
-# 並びは既存の 15 個 → チケット自身 13 → 開発状況 22 → 待っている間 17（絞る前の 67 個）
-ALL_FEATURE_NAMES: list[str] = list(FEATURE_NAMES) + list(TICKET_FEATURES) + list(STATUS_FEATURES) + list(WAITING_FEATURES)
+# 並びは既存の 15 個 → チケット自身 13 → 開発状況 22 → 待っている間 17 → コードの情報 12（絞る前の 79 個。
+# コードの 12 個は 2026-12-16 追加。§2.2・pretrained_encoders/design.md §13.9）
+ALL_FEATURE_NAMES: list[str] = (list(FEATURE_NAMES) + list(TICKET_FEATURES) + list(STATUS_FEATURES) + list(WAITING_FEATURES)
+                                + list(CODE_FEATURES))
 # 代わりの値（pretrained_encoders/design.md §13.2）を入れうる 20 個。印（filled）の列の並び
 _FILLABLE = {
     "merge_rate", "recent_merge_rate", "days_to_feature_release",
