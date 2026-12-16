@@ -233,7 +233,16 @@ src/analysis/preliminary_analysis/feature_table/
        wikimedia・go・typo3 では回数の 0 が本当の値で、代わりの値は入らないので候補に残る（2026-12-16 本人判断）。
      - 印を持つが、代わりの値が一度も入らず残る（3 個）：`days_to_feature_release`・`non_core_change_ratio`・`merge_rate`。
        評価期間の表でも入らないかは、この決まりで機械的に確かめる。
-   - 見込みの候補の数：Qt の 3 件は 62 個、wikimedia・go・typo3 は 64 個（3 の前）。
+   - **コードの情報の平均・最大の 4 個（`complexity_mean`・`complexity_max`・`nesting_depth_mean`・`nesting_depth_max`）も、6 件とも外す**（2026-12-17 本人決定）。
+     Lizard で読めるファイルが 0 個の版（2022〜2024 で版の 7〜22%）では、0 個の平均・最大は値が決まらない。
+     それを 0 にする決まり（`pretrained_encoders/design.md` §13.9.4 の②）は、代わりの値を入れるのと同じなので、この 2 の決まりに当たる。
+     - 表には、この 4 個の印（`filled`）の列が無い（印は §13.2 の 20 個だけ）。表を作り直さずに済ませるため、**決まった一覧（`constants.UNDEFINED_WITHOUT_CODE`）として、6 件とも外れる側に数える**。
+       `selected.csv` の外れた理由は `undefined`（代わりの値の `filled` と分ける）。
+     - 裏づけとして、コードの特徴量の表（`code_features/<repo>/`）で、状態が `ok` かつ `lizard_files_now`（今の版の、読めて削除していないファイルの数）が 0 の版の数を、
+       リポジトリごとにログと `selection_meta.json` の `no_code_versions` に残す。どのリポジトリでも 0 件でないことを、結果で確かめる。
+     - 変更前との差の 2 個・メソッドの 3 個は、読めるファイルが 0 個なら空の和・数える対象が無いので 0 が正しい値。塊の 3 個は Lizard と関係なく値が出る。この 8 個は外さない。
+       複雑度とネストの情報は、変更前との差の 2 個で残る。
+   - 見込みの候補の数：Qt の 3 件は ~~62 個~~ 58 個、wikimedia・go・typo3 は ~~64 個~~ 60 個（3 の前。12/17 に平均・最大の 4 個を外す分を引いた）。
 3. **値が一定の列は、そのリポジトリの候補から外す**（AutoSpearman どおり。2026-12-16 本人判断）。判定は事前学習の表で、標準偏差が 0 の列。
    見込みは `depends_on_count`（qtbase・go・typo3 で全部 0）。qtcreator・qtdeclarative では、ごくまれに 0 でない値があるので候補に残る。
    12/12 には「入れたままでよい」としていたが、それは 6 件で同じ特徴量を使う前提だったので改めた。
@@ -249,9 +258,9 @@ src/analysis/preliminary_analysis/feature_table/
    - `corr_<project>.csv`：そのリポジトリの候補（2・3 の後）どうしの順位相関行列。
    - `pairs_<project>.csv`：そのリポジトリの |ρ| ≥ 0.7 の組と、組の 2 つそれぞれの「組の外の特徴量との |ρ| の平均」。
    - `steps_<project>.csv`：AutoSpearman の手順の記録（中身は今の `steps_<決まり>.csv` と同じ）。
-   - `selected.csv`：§3.3 の表のとおり（リポジトリ × 79 個、残るか落ちるかと落ちた理由）。
+   - `selected.csv`：§3.3 の表のとおり（リポジトリ × 79 個、残るか落ちるかと落ちた理由）。落ちた理由は `filled`・`undefined`（2 の平均・最大の 4 個。2026-12-17）・`constant`・`correlation`。
    - `feature_summary.csv`：今の中身に、評価期間の表での代わりの値の割合を足す（2 の判定の根拠）。
-   - `selection_meta.json`：使った 2 つの表の作った条件の要約と、閾値（0.7）。
+   - `selection_meta.json`：使った 2 つの表の作った条件の要約と、閾値（0.7）。リポジトリごとの読めるファイルが 0 個の版の数（`no_code_versions`。2 の裏づけ。2026-12-17）。
 8. **論文**：§3.4 の追記のとおり。
 
 ## 4. テスト（tests/ は git の対象外。新しいテストは `git add -f` が要る）

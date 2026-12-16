@@ -26,6 +26,11 @@ _FILLABLE = {
     "non_core_change_ratio",
 }
 FILLABLE_NAMES: list[str] = [n for n in ALL_FEATURE_NAMES if n in _FILLABLE]
+# コードの情報のうち、Lizard で読めるファイルが 0 個の版で値が決まらない（0 個の平均・最大）ので 0 を入れている 4 個。
+# 0 は代わりの値にあたるので、選び直しで 6 件とも外す（§3.5 の 2。pretrained_encoders/design.md §13.9.4 の②。2026-12-17 本人決定）。
+# 表には印の列が無いので、決まった一覧で数える
+UNDEFINED_WITHOUT_CODE: list[str] = [n for n in ALL_FEATURE_NAMES
+                                     if n in {"complexity_mean", "complexity_max", "nesting_depth_mean", "nesting_depth_max"}]
 # 負の値が正しくありうる特徴量（それ以外で −1 が出たら、代わりの値も出せなかった印として数える）
 SIGNED_FEATURES = {"weighted_vote_score"}
 
