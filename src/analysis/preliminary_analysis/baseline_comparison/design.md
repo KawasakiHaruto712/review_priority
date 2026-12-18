@@ -56,6 +56,8 @@
 - `imblearn.ensemble.BalancedRandomForestClassifier` の**既定の設定**（imbalanced-learn 0.14：木 100 本・`sampling_strategy="all"`・`replacement=True`・`bootstrap=False`・`max_features="sqrt"`。
   木ごとに、正例・負例とも少数派（正例）の数だけ復元抽出して、同じ数にそろえたデータで木を作る）。
   上中さんの修論には設定が書かれていないので、道具の既定に従う。`random_state` だけ seed で決める。
+  既定は 0.13 で変わった（0.12 以前は `sampling_strategy="auto"`・`replacement=False`・`bootstrap=True`）ので、
+  版によって違うモデルにならないよう、木の数と上の 3 つはコードで明示して渡す（2026-12-18）。
 - seed は **1 つ（0）**（本人判断。時間のため。12/03 の測定で精度のばらつきは日ごと ≫ seed）。`--seeds` で増やせる形にする。
 - 並列：木を作るのに使うコアの数を `--n-jobs` で渡す。省いたときは環境変数 `OMP_NUM_THREADS`、それも無ければ CPU の数。
 - 予測の値は `predict_proba` の正例の確率。

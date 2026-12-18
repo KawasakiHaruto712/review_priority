@@ -29,9 +29,14 @@ METRIC_COLUMNS = (["day", "window", "seed", "n_pos_eval", "n_neg_eval", "n_pos_t
 
 
 def make_brf(seed: int, n_jobs: int):
-    """Balanced RF（imbalanced-learn の既定の設定。random_state と n_jobs だけ決める。design.md §3.2）。"""
+    """Balanced RF（imbalanced-learn 0.14 の既定の設定。random_state と n_jobs だけ決める。design.md §3.2）。
+
+    既定は 0.13 で変わった（0.12 以前は sampling_strategy="auto"・replacement=False・bootstrap=True）。
+    版によって違うモデルにならないよう、0.14 の既定の 3 つを明示して渡す。
+    """
     from imblearn.ensemble import BalancedRandomForestClassifier
-    return BalancedRandomForestClassifier(random_state=seed, n_jobs=n_jobs)
+    return BalancedRandomForestClassifier(n_estimators=100, sampling_strategy="all", replacement=True, bootstrap=False,
+                                          random_state=seed, n_jobs=n_jobs)
 
 
 MODEL_FACTORIES: dict[str, Callable[[int, int], object]] = {"brf": make_brf}
