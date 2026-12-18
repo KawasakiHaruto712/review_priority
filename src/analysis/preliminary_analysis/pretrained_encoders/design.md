@@ -1069,7 +1069,7 @@ CI の結果を使うのは wikimedia_mediawiki_core・typo3_cms・go の 3 件�
 
 ### 16.7 回し直す前の手順（本人がサーバで行う）
 1. 特徴量の表（事前学習・評価期間）を 79 列で作り直し、選び直しを回す（`feature_table/README.md`）。
-2. Claude が選び直しの結果を確かめ、§16.1 の一覧を書く。
+2. Claude が選び直しの結果を確かめ、§16.1 の一覧を書く。（1・2 とも 2026-12-18 に済み。残る数は qtbase 51・qtcreator 49・wikimedia 47・qtdeclarative 51・go 50・typo3 49。`feature_table/design.md` §3.5 の 5）
 3. **今の 55 個の結果を退避する**：次の出力先を、日付を付けた別の名前のフォルダに移す（消さない。重みなし版の結果も一緒に移す）。
    `data/analysis/preliminary_analysis/` の下の `pretrained_encoders`・`lookback_window`・`concept_drift_detection`・`concept_drift_cause`・
    `data_drift`・`release_best_size`・`feature_space_window`・`selection_comparison`。

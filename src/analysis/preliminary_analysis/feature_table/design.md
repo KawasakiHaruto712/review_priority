@@ -252,6 +252,28 @@ src/analysis/preliminary_analysis/feature_table/
    - 入力は今までどおり、事前学習の表の全レコード（§3.2 の 1）。
 5. **残った特徴量は、リポジトリごとの一覧として `feature_set.py` に書く**（今の `MODEL_FEATURES` を、リポジトリから一覧を引く形に変える）。
    モデルの入力の次元・寄与度の並びもリポジトリごとになる。一覧を書き直すのは、実行の後に Claude が出力と照らし合わせてから（§3.2 の 4 の 10/20 と同じ）。
+   - **結果（2026-12-18 に記入）**：表はコミット 1043759 の時点のコードで 12/16〜17 に作り直し、選び直しは 24410b2 で回した（`selection_meta.json` の `created_at` 2026-12-18T06:20:06Z）。
+     `selected.csv` の `kept` = 1 をそのまま `feature_set.py` の `MODEL_FEATURES_BY_PROJECT` に写した。
+
+     | リポジトリ | 代わりの値（2） | 平均・最大（2） | 値が一定（3） | 相関の候補 | 相関（4） | 残る |
+     |---|---|---|---|---|---|---|
+     | qtbase | 12 | 4 | 1 | 62 | 11 | 51 |
+     | qtcreator | 16 | 4 | 0 | 59 | 10 | 49 |
+     | wikimedia_mediawiki_core | 15 | 4 | 0 | 60 | 13 | 47 |
+     | qtdeclarative | 12 | 4 | 0 | 63 | 12 | 51 |
+     | go | 15 | 4 | 1 | 59 | 9 | 50 |
+     | typo3_cms | 10 | 4 | 1 | 64 | 15 | 49 |
+
+     - 見込み（2 の 58・60 個）との違い：見込みで「6 件とも外れる」とした 15 個のうち、データの始まりだけで代わりの値が入る 5 個
+       （`merge_ratio_60d`・`avg_days_to_merge`・`avg_days_to_close`・`merge_ratio_total`・`core_first_response_days`）は、
+       qtcreator・wikimedia・go でだけ代わりの値が入った（事前学習の表で 1〜2 行、評価期間の表で 0 行）。この 3 件では決まりどおり外す（2026-12-18 本人確認）。
+       qtbase・qtdeclarative・typo3 では 1 行も入らなかったので候補に残った（qtcreator は 5 個のうち `core_first_response_days` 以外の 4 個）。
+       代わりの値で外れた数の内訳は、6 件共通の 10 個＋Qt の 3 件の CI の 2 個（`ci_run_count`・`recheck_count`）＋上の 5 個のうち入ったもの。
+     - 読めるファイルが 0 個の版（`no_code_versions`。全期間）：qtbase 68,263 / 440,601（15.5%）・qtcreator 37,580 / 342,020（11.0%）・
+       wikimedia 32,887 / 267,462（12.3%）・qtdeclarative 34,918 / 204,550（17.1%）・go 18,597 / 257,877（7.2%）・typo3 25,215 / 217,323（11.6%）。6 件とも 0 件でない。
+     - コードの情報で残ったもの：`nesting_depth_delta`・`methods_added`・`methods_deleted`・`methods_modified`・`hunks_added_only`・`hunks_deleted_only` は 6 件とも残る。
+       `complexity_delta` は 6 件とも `nesting_depth_delta` との相関で落ち、`hunks_mixed` は qtdeclarative・wikimedia・go・typo3 で `lines_deleted` との相関で落ちた。
+     - CI の 5 個（`days_since_last_ci`・`ci_last_result`・`ci_fail_ratio`・`ci_run_count`・`recheck_count`）は、Qt の 3 件で両方の表の全行に代わりの値が入っている（2 の見込みどおり）。
 6. **古い決まり（過半数 k・平均・`ratio`）は、コードと出力から消す**（本人判断）。候補がリポジトリで違うので、6 件をまとめる決まりは意味を持たない。
    残すと、どれを採ったかが紛れる。10/18〜10/20 の経緯は、§3.2 と §6 に残る。
 7. **出力**（§3.3 を次のように改める）：
