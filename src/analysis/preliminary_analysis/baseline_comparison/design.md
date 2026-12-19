@@ -18,6 +18,7 @@
   - XGBoost（Azeem ら 2020。その日のうちに応答があるかを予測しており、本研究の目的変数に最も近い）
 - **本書の範囲（2026-12-18）：② のうち Balanced RF だけ**。発表（月曜）に間に合わせるため（本人判断）。
   ほかのモデル・① と ③・作り直しの頻度の違い（§3.3）は、決まったら本書に足す。
+  ② と ④ を並べる比較の表は §8（2026-12-19 追加）。
 
 ## 1. そろえる条件
 2 × 2 で変えるのはモデルと特徴量だけにして、それ以外は ④（`lookback_window`）と同じにする。
@@ -69,7 +70,9 @@
 ## 4. 回し方
 ```
 python3 -m src.analysis.preliminary_analysis.baseline_comparison.main --model brf --features selected --retrain daily [--project qtbase] [--seeds 0] [--n-jobs N] [--max-days N] [--overwrite]
+python3 -m src.analysis.preliminary_analysis.baseline_comparison.main --mode report      # 比較の表（§8。保存済みの結果を読むだけ）
 ```
+- `--mode` は `run`（既定。上の学習・予測）と `report`（§8）。
 - `--project` を省くと 6 件（`lookback_window/utils/constants.PROJECTS`）を順に回す。並べたいときは `--project` で別々に起動する。
 - `--max-days N`：各版の最初の N 日だけ回す（動きの確かめ用。出力先は本番と分ける：`.../_trial/...`）。
 - 表が無いときは**作らずに止める**（作ると数時間かかるため。`feature_table.build` で作ってから回す）。
@@ -89,7 +92,7 @@ python3 -m src.analysis.preliminary_analysis.baseline_comparison.main --model br
 - 続きから回す仕組み：評価日 1 日ごとに、`metrics.partial.csv` と `predictions.partial.csv.gz` に追記する。
   もう一度回すと、済んだ (日, seed) を飛ばす。版の全評価日が済んだら、`metrics.csv`・`predictions.csv.gz` に書き出して `partial` を消し、`run_meta.json` の `complete` を true にする。
   `complete` の版は飛ばす（`--overwrite` で作り直す）。
-- `lookback_window` と同じ形なので、④ の結果と評価日・指標をそろえて並べられる。比べる表を作る部分は、② が出てから別に足す。
+- `lookback_window` と同じ形なので、④ の結果と評価日・指標をそろえて並べられる。比べる表を作る部分は §8。
 
 ## 6. 気をつけること
 - **plug-in の F1 と確率のずれ**：Balanced RF は木ごとに負例を減らして学習するので、確率は実際より正例寄りになる。plug-in の F1 は確率が当たっている前提の計算なので不利に働きうる。
@@ -102,3 +105,66 @@ python3 -m src.analysis.preliminary_analysis.baseline_comparison.main --model br
 - 正例か負例が 0 件の日は `eval_single_class` で飛ばすこと。
 - 途中で止めて回し直すと、済んだ日を飛ばして続きから回り、最後の結果が一度に回したときと同じになること。
 - 1 日の例外で止まらず、その日を `error` として残すこと。
+
+## 8. 比較の表（2026-12-19 追加）
+「（案）」の付いたところは、本人に確かめてから決める。
+
+### 8.1 狙い
+- RQ1 の 2 × 2（§0）のうち、今あるのは ② と ④。② と ④ を**同じ評価日・同じ指標**で並べた表を、手で組み立てずに出す。
+- ①・③ が出たら、行を足すだけで同じ表に並ぶ形にする（行は「モデル × 特徴量」で決まる）。
+- 保存済みの結果を読むだけで、モデルは回さない（数秒〜数十秒）。
+
+### 8.2 並べるもの（行）
+
+| 行 | 読むもの |
+|---|---|
+| ② Balanced RF（今回の一覧・毎日作り直す） | `baseline_comparison/brf/selected/daily/<project>/<版>/metrics.csv`（`window = all`） |
+| ④ Set Transformer（選んだ窓長） | `lookback_window/posw/<project>/<版>/metrics.csv`（`window =` 選んだ窓長のラベル） |
+| （参考）④ の調整なし（汎用ヘッド） | 同じ `metrics.csv` の `window = general` |
+
+- ④ の窓長は、精度の表（`concept_drift_detection`）と同じ決まりで選ぶ：手で書いた `WINDOW_DAYS_POSW` があればそれ、
+  なければ `lookback_window/posw/report/selected_window.json`（`lookback_window --mode select` が、F1（plug-in）の平均が最良の窓長を書いたもの）。
+  2026-12-19 の時点で `WINDOW_DAYS_POSW` はすべて None なので、`selected_window.json` を読む。
+- **限界**：④ の窓長は同じ評価日の成績で選んでいるので、④ にわずかに有利。論文に限界として書く。
+  確かめのため、CSV には 6 つの窓長すべての行も出す（どの窓長でも ② との差の向きが同じかを見られる）。Markdown には選んだ窓長の行だけ（案）。
+
+### 8.3 そろえ方
+- **日ごとの値**：④ は seed 5 つの中央値（`lookback_window` の要約表 §11.1 と同じ）。② は seed 1 つ（0）なので、その値（seed を増やしたら中央値）。
+  - ④ は中央値を取るぶん、日ごとの値の揺れがやや小さい。12/03 の測定で seed のばらつきは日ごとのばらつきより十分小さいので、平均への影響は小さい見込み。
+    確かめのため、CSV に「④ の seed 0 だけ」の行も出す（案）。
+- **対象の日**：② と ④（選んだ窓長）の**両方で指標が出ている日だけ**（共通の日）。片方だけ欠けた日の数は、表の注に書く。
+  参考の行（汎用ヘッド・ほかの窓長・seed 0 だけ）は、その行と ② の両方で出ている日で計算し、行ごとに日数を出す。
+- **まとめ方**：全評価日を等重みにした平均 ± 標準偏差（`lookback_window` の要約表の `Ave` と同じ）。版ごとの値も CSV に出す。
+
+### 8.4 指標
+- 既定で 4 つ出す：**F1（plug-in）**（重みあり版の窓長を選んだ指標。主）・AUC・平均適合率（`map`）・recall@pos。
+  `--metric` で 1 つに絞る、またはほかの指標（`metrics.metric_columns` のどれでも）を出せる。
+- plug-in の F1 は確率のずれに左右される（§6）。AUC・平均適合率・recall@pos は順位だけで決まるので、確率のずれの影響を受けない。並べて読む。
+
+### 8.5 日ごとの勝ち負け
+- 共通の日ごとに ④ と ② の値を比べ、④ が上の日・② が上の日・同じ日の数と割合を出す
+  （平均の差が少数の日に引っ張られていないかを見る。`lookback_window` の順位の集計 §11.3 と同じ考え）。
+- 検定はしない（論文の方針。`paper-outline-decisions`）。
+
+### 8.6 出力
+`data/analysis/preliminary_analysis/baseline_comparison/report/`
+
+| ファイル | 中身 |
+|---|---|
+| `compare_<metric>.csv` | 1 行 ＝（行の名前・リポジトリ・版または「全体」）。列：平均・標準偏差・日数・欠けた日数。参考の行（§8.2・§8.3）も入れる |
+| `compare_<metric>.md` | 報告にそのまま貼れる表。行 ＝ ② ／ ④（選んだ窓長）／ ④ の調整なし、列 ＝ 6 リポジトリ。セル「平均 ± 標準偏差」、各列の最良を太字。下に、日数・各リポジトリの窓長・§8.2 の限界・§8.3 の seed の違いの注記 |
+| `winloss_<metric>.csv`・`.md` | リポジトリごとに、④ が上の日・② が上の日・同じ日（数と %） |
+
+- 結果が足りないリポジトリ・版（② の `run_meta.json` が `complete` でない、④ の `metrics.csv` が無い、窓長が選ばれていない）は、
+  止めずにその列を空にして、ログと表の注で知らせる。結果のそろった分から先に表を出せるようにするため（日曜に順にそろう）。
+
+### 8.7 図（案。月曜に間に合えば）
+- リポジトリごとに、横軸 ＝ 評価日、縦軸 ＝ F1（plug-in）の折れ線（② と ④ の 2 本）。版の境目に縦の破線。
+  どの時期に差が開くか・縮むかを見る（5 章の「精度が変わる時期」へつなぐ）。
+- 日ごとの値は揺れが大きいので、7 日の移動平均で描くか、日ごとのまま描くかは本人に確かめる（案）。
+
+### 8.8 テスト
+- 共通の日だけで平均すること。④ は seed の中央値を取ること。
+- 選んだ窓長を読む順（`WINDOW_DAYS_POSW` があればそちら、なければ `selected_window.json`）。
+- 勝ち負けの数（同じ値は「同じ」に数える）。
+- 足りない版・リポジトリがあっても止まらず、列を空にすること。

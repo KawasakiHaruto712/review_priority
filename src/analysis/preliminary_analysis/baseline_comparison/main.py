@@ -80,6 +80,10 @@ def run_project(project: str, *, model: str, features_name: str, retrain: str, s
 
 def main() -> None:
     ap = argparse.ArgumentParser(description="従来研究のモデルとの比べ（design.md）")
+    ap.add_argument("--mode", choices=["run", "report"], default="run",
+                    help="run：学習・予測（既定）。report：② と ④ を並べた表と図（保存済みの結果を読むだけ。design.md §8）")
+    ap.add_argument("--metric", nargs="+", default=None, help="report の指標（既定 f1_plugin auc map recall@pos）")
+    ap.add_argument("--smooth", type=int, default=7, help="report の図の移動平均の日数（1 で日ごとのまま）")
     ap.add_argument("--model", choices=C.MODELS, default="brf")
     ap.add_argument("--features", choices=C.FEATURE_SETS, default="selected")
     ap.add_argument("--retrain", choices=C.RETRAINS, default="daily")
@@ -91,6 +95,15 @@ def main() -> None:
     args = ap.parse_args()
 
     projects = list(LW.PROJECTS) if args.project in (None, "all") else [args.project]
+    if args.mode == "report":
+        from src.analysis.preliminary_analysis.baseline_comparison import report
+        from src.analysis.preliminary_analysis.pretrained_encoders.utils import variant
+        lw_root = variant.subdir(getattr(LW, "BASE_OUTPUT_ROOT", LW.OUTPUT_ROOT), "posw")     # ④ は重みあり版（design.md §8.2）
+        brf_root = C.OUTPUT_ROOT / args.model / args.features / args.retrain
+        report.run_report(projects, args.metric or report.DEFAULT_METRICS, brf_root=brf_root, lw_root=lw_root,
+                          out_root=C.OUTPUT_ROOT / "report", versions_for=LW.versions_for, window_labels=LW.WINDOW_LABELS,
+                          lower_is_better=LW.LOWER_IS_BETTER, smooth=args.smooth)
+        return
     n_jobs = args.n_jobs or default_n_jobs()
     failed = []
     for project in projects:
