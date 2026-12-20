@@ -3,16 +3,16 @@
 モード:
   --mode run（既定） : 評価期間の表を読み、評価日 × 行ごとに比べて保存し、図を描く
   --mode plot        : 保存済みの cells.csv・class_counts.csv から図だけ描き直す
-  --mode compare     : RQ1 と RQ2 を比べる折れ線（両方の cells.csv を読むだけ。2026-10-22）
-  --kind             : time_distance（RQ1・既定）／feature_distance（RQ2。精度表の train_days を読む。2026-10-22）
+  --kind             : time_distance（時間的な距離。今はこれだけ）
+  2026-12-21：特徴空間上の距離（--kind feature_distance）と、時間と比べる折れ線（--mode compare）は、
+  読む先の分析（feature_space_window）を消したので一緒に消した（構成の一新の決めたこと A）。
 
 図：格子一覧は全セル（行を固定したもの・評価時期を固定したもの）。個別セル図は --cells で指定したセルだけ（例 --cells d0-p8 d20-p8）。
 寄与度分析の範囲（IG_TARGETS）が決まったら、そのセルを既定にする（design.md §5）。
 
 実行（2026-10-22：run は --variant 必須。posw ＝ 重みあり版の出力は data_drift/posw/ の下。design.md §10.1）:
     python3 -m analysis.discussion.data_drift.main --variant posw
-    python3 -m analysis.discussion.data_drift.main --variant posw --kind feature_distance
-    python3 -m analysis.discussion.data_drift.main --mode compare          # 省略時は重みあり版
+    python3 -m analysis.discussion.data_drift.main --mode plot             # 省略時は重みあり版
 """
 from __future__ import annotations
 
@@ -25,7 +25,7 @@ import pandas as pd
 
 from src.common.data_loader import load_release_dates
 from analysis.discussion.data_drift import writer
-from analysis.discussion.data_drift import feature_distance, time_distance
+from analysis.discussion.data_drift import time_distance
 from analysis.discussion.data_drift.aggregate import to_cells
 from analysis.discussion.data_drift.runner import run_version
 from analysis.discussion.data_drift import constants, parallel
@@ -37,8 +37,7 @@ from src.model import variant
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s", stream=sys.stdout)
 logger = logging.getLogger(__name__)
 
-PAIRINGS = {time_distance.KIND: time_distance,      # RQ1
-            feature_distance.KIND: feature_distance}  # RQ2（2026-10-22 追加。design.md §3.2）
+PAIRINGS = {time_distance.KIND: time_distance}      # 時間的な距離（2026-12-21：特徴空間上の距離は消した）
 
 
 ACC_METRICS = ("recall@pos", "auc", "f1_plugin")   # 題の 2 行目に出す精度（この順。design.md §5。2026-10-21 改めた：旧版は AUC だけ）
@@ -47,7 +46,7 @@ ACC_METRICS = ("recall@pos", "auc", "f1_plugin")   # 題の 2 行目に出す精
 
 def _auc_lookup(project: str, version: str, kind: str = time_distance.KIND):
     """同じセルの精度表の recall@pos と AUC を返す関数 get(r, p) -> {指標: 値 or None}。どちらの表もなければ None。
-    RQ1 は concept_drift_detection、RQ2 は feature_space_window の精度表（2026-10-22：kind を足した。パスは各部品の accuracy_path）。"""
+    concept_drift_detection の精度表（パスは部品の accuracy_path）。"""
     tables = {}
     for metric in ACC_METRICS:
         path = PAIRINGS[kind].accuracy_path(project, version, metric)
@@ -74,8 +73,6 @@ def run(kind: str, project: str, versions: list[str]) -> None:
     from src.features.table import ensure_table
     from src.features.sets import day_sets_from_table
 
-    if kind == feature_distance.KIND:           # RQ2 は表のつなぎ方と部品の作り方が違う（2026-10-22）
-        return _run_feature_distance(project, versions)
     rel_df = load_release_dates()
     features = model_features(project)   # そのリポジトリの一覧（pretrained_encoders/design.md §16.4。2026-12-16）
     table = ensure_table(project, "eval", rel_df=rel_df)
@@ -95,67 +92,6 @@ def run(kind: str, project: str, versions: list[str]) -> None:
         logger.info(f"保存: {writer.save(kind, project, v, daily, cells, counts)}（評価日ごと {len(daily)} 行）")
         meta[v] = {"window": pairing.window, "step": pairing.step, "rows": pairing.rows}
     writer.save_run_meta(kind, project, meta, constants.GROUPS)
-
-
-def _run_feature_distance(project: str, versions: list[str]) -> None:
-    """RQ2（design.md §3.2）：精度表の train_days・daily_metrics から部品を作り、事前学習の表と評価期間の表をつないで比べる。"""
-    from analysis.discussion.data_drift.tables import load_day_sets
-
-    kind = feature_distance.KIND
-    pairings = {}
-    for v in versions:
-        try:
-            pairings[v] = feature_distance.for_version(project, v)
-        except (FileNotFoundError, ValueError) as e:
-            logger.warning(f"スキップ [{project} {v}]: {e}（先に feature_space_window の --mode matrix）")
-    if not pairings:
-        return
-    keep = set().union(*(p.needed_days() for p in pairings.values()))
-    features = model_features(project)   # そのリポジトリの一覧（pretrained_encoders/design.md §16.4。2026-12-16）
-    day_sets, pretrain_days = load_day_sets(project, load_release_dates(), features, keep=keep)
-    meta = {}
-    for v, pairing in pairings.items():
-        pairing.pretrain_days = pretrain_days
-        n_pairs = len(pairing.positions) * pairing.rows
-        logger.info(f"--- {project} {v}：段数 {pairing.rows}・k {pairing.window}・刻み {pairing.step}・評価日 {len(pairing.positions)}"
-                    f"・seed を選べた（評価日, 行）{len(pairing.seeds)} / {n_pairs}")
-        daily, counts = run_version(day_sets, pairing, features)
-        cells = to_cells(daily)
-        logger.info(f"保存: {writer.save(kind, project, v, daily, cells, counts)}（評価日ごと {len(daily)} 行）")
-        meta[v] = {"window": pairing.window, "step": pairing.step, "rows": pairing.rows}
-    writer.save_run_meta(kind, project, meta, constants.GROUPS)
-
-
-def compare(project: str, versions: list[str]) -> None:
-    """RQ1 と RQ2 を比べる折れ線（design.md §5。2026-10-22）。両方の cells.csv を読むだけ（計算し直さない）。"""
-    from analysis.rq1.concept_drift_detection import constants as det
-    from analysis.discussion.data_drift import plot_compare as cmp
-    from src.analysis.preliminary_analysis.feature_space_window.utils import constants as fsw
-
-    plotter.configure()
-    k = (fsw.matrix_settings().get(project) or {}).get("size_days")   # 版の種類に合う k（2026-10-22）
-    if not k and fsw.fraction_grid():                                  # 重みあり版は --mode select の結果（手で書いた値が優先）
-        from src.analysis.preliminary_analysis.feature_space_window.matrix import run as fsw_run
-        k = fsw_run._selected_size_posw().get(project)
-    # ~~labels = {time_distance.KIND: f"RQ1：時期のずれ（直前 {det.window_for(project)} 日の窓）",~~
-    # ~~          feature_distance.KIND: f"RQ2：特徴のずれ（近い {k} 日）"}~~
-    # 2026-10-24 改めた（design.md §10.2）：論文の言葉にそろえる
-    labels = {time_distance.KIND: f"時間的な距離（直前 {det.window_for(project)} 日）",
-              feature_distance.KIND: f"特徴空間上の距離（近い {k} 日）"}
-    out_dir = writer.compare_dir(project)
-    for v in versions:
-        cells = {}
-        for kind in (time_distance.KIND, feature_distance.KIND):
-            try:
-                cells[kind] = writer.load(kind, project, v, "cells")
-            except FileNotFoundError:
-                logger.warning(f"[{project} {v}] {kind} の cells.csv がありません（その線は描かない）")
-        table = cmp.compare_table(cells)
-        if table.empty:
-            continue
-        out_dir.mkdir(parents=True, exist_ok=True)
-        table.to_csv(out_dir / f"{v}.csv", index=False)
-        logger.info(f"比べる折れ線: {cmp.plot_compare(table, project, v, labels, out_dir / f'{v}.png')}")
 
 
 def _parse_cells(cells: list[str] | None) -> list[tuple[int, int]]:
@@ -201,8 +137,7 @@ def draw(kind: str, project: str, versions: list[str], cells_arg: list[str] | No
 
 def main() -> None:
     ap = argparse.ArgumentParser(description="data_drift：特徴量別の分布（データのずれの確認）")
-    ap.add_argument("--mode", choices=["run", "plot", "compare"], default="run",
-                    help="compare は RQ1 と RQ2 を比べる折れ線（両方の run の後。cells.csv を読むだけ。design.md §5）")
+    ap.add_argument("--mode", choices=["run", "plot"], default="run")
     ap.add_argument("--kind", choices=list(PAIRINGS), default=time_distance.KIND)
     ap.add_argument("--project", default=None, help="対象（未指定・'all' なら PROJECTS の 6 件を順に）")
     ap.add_argument("--versions", nargs="*", default=None, help="対象の版（既定は 5 版）")
@@ -212,11 +147,10 @@ def main() -> None:
                     help="リポジトリを並べて回す数（既定：CUDA が使える機械なら CPU の上限まで最大 6、Mac などは 1。§6）")
     variant.add_argument(ap)
     args = ap.parse_args()
-    # 2026-10-22：run は --variant 必須（上書きを防ぐ）。plot・compare は省略すると重みあり版（design.md §10.1）。
-    # 読み先（RQ1 の精度表・RQ2 の精度表）と出力先を、版の種類に合わせて切り替える
+    # 2026-10-22：run は --variant 必須（上書きを防ぐ）。plot は省略すると重みあり版（design.md §10.1）。
+    # 読み先（精度表）と出力先を、版の種類に合わせて切り替える
     from analysis.rq1.concept_drift_detection import constants as det
-    from src.analysis.preliminary_analysis.feature_space_window.utils import constants as fsw
-    v = variant.apply(variant.resolve(args.variant, writing=(args.mode == "run")), constants, det, fsw)
+    v = variant.apply(variant.resolve(args.variant, writing=(args.mode == "run")), constants, det)
     projects = list(pre.PROJECTS) if args.project in (None, "all") else [args.project]
     if args.mode == "run":      # GPU を使わないので CPU だけで並べる数を決める（design.md §6。2026-10-21）
         w, _frac = parallel.decide(len(projects), use_gpu=False, workers=args.workers)
@@ -231,10 +165,6 @@ def main() -> None:
             sys.exit(1 if failed else 0)
     for project in projects:
         versions = args.versions or list(pre.project_config(project)["versions"])
-        if args.mode == "compare":
-            logger.info(f"===== 比べる折れ線 {project}（{len(versions)} 版）=====")
-            compare(project, versions)
-            continue
         logger.info(f"===== {args.kind} {project}（{len(versions)} 版）=====")
         if args.mode == "run":
             run(args.kind, project, versions)

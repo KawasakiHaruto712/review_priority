@@ -30,11 +30,6 @@ def save(kind: str, project: str, version: str, daily: pd.DataFrame, cells: pd.D
     return d
 
 
-def compare_dir(project: str) -> Path:
-    """RQ1 と RQ2 を比べる折れ線の出力先（§4。2026-10-22）。"""
-    return constants.OUTPUT_ROOT / "compare" / project
-
-
 def load(kind: str, project: str, version: str, name: str) -> pd.DataFrame:
     """name は cells・class_counts・daily のどれか。"""
     d = version_dir(kind, project, version)
@@ -49,8 +44,7 @@ def _git_commit() -> str:
 
 
 def save_run_meta(kind: str, project: str, versions: dict, groups) -> Path:
-    """versions は {版 -> {window・step・rows}}。表の指紋・回した機械・日時・git commit も残す。
-    RQ2（feature_distance）は事前学習の表もつなぐので、その指紋も残す（2026-10-22）。"""
+    """versions は {版 -> {window・step・rows}}。表の指紋・回した機械・日時・git commit も残す。"""
     from src.features.table import table_paths
 
     def _fp(period: str):
@@ -60,13 +54,12 @@ def save_run_meta(kind: str, project: str, versions: dict, groups) -> Path:
         return (json.loads(meta_path.read_text(encoding="utf-8")).get("fingerprint") or {}).get("sha256")
 
     fp = _fp("eval")
-    extra = {"table_fingerprint_pretrain": _fp("pretrain")} if kind == "feature_distance" else {}
     d = constants.OUTPUT_ROOT / kind / project
     d.mkdir(parents=True, exist_ok=True)
     path = d / "run_meta.json"
     with open(path, "w", encoding="utf-8") as f:
         json.dump({"kind": kind, "project": project, "versions": versions, "groups": list(groups),
-                   "alpha": constants.ALPHA, "table_fingerprint_eval": fp, **extra,
+                   "alpha": constants.ALPHA, "table_fingerprint_eval": fp,
                    "machine": {"host": platform.node(), "platform": platform.platform()},
                    "created_at": datetime.now(timezone.utc).isoformat(), "git_commit": _git_commit()},
                   f, ensure_ascii=False, indent=2)

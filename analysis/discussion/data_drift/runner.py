@@ -1,6 +1,6 @@
 """1 版分の計算（design.md §3.1）：評価日 X × 行 r ごとに、評価日の集合と学習の日の集合を特徴量ごと・群ごとに比べる。
 
-pairing は「評価日と行から学習の日を返す部品」（RQ1 は pairing.time_distance、RQ2 は pairing.feature_distance。design.md §3.2）。
+pairing は「評価日と行から学習の日を返す部品」（time_distance。design.md §3.2）。
 必要な属性：rows（行の数）・positions（{評価日 -> 評価時期 p}）・train_days(x, r, available)。
 あれば使う属性：pretrain_days（事前学習の表にある日の集合。class_counts の n_days_train_pretrain。2026-10-22）。
 """

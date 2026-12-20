@@ -138,11 +138,8 @@ def build_compare(ig_daily: pd.DataFrame, position: int, ref: int, other: int, g
 
 def pairs_from_spec(spec: dict) -> list[tuple[int, int]]:
     """対象の指定から、比べる（列, 相手の行）の組（相手は d0 以外の行）。d0 がない列は作らない。
-    行 × 列の指定（"distances"・"positions"）と、組の一覧（"cells"。2026-10-24。design.md §11.9）の両方に対応する。
+    行 × 列の指定（"distances"・"positions"）に対応する（2026-12-21：組の一覧 "cells" は消した。決めたこと A）。
     行・列が "all" の指定（重みなし版の全セル）では作らない。"""
-    if spec.get("cells") is not None:
-        cells = {(int(d), int(p)) for d, p in spec["cells"]}
-        return sorted((p, d) for d, p in cells if d != 0 and (0, p) in cells)
     dists, poss = spec.get("distances"), spec.get("positions")
     if dists in (None, "all") or poss in (None, "all") or 0 not in [int(d) for d in dists]:
         return []
@@ -151,7 +148,7 @@ def pairs_from_spec(spec: dict) -> list[tuple[int, int]]:
 
 def write_compare_tables(ig_daily: pd.DataFrame, spec: dict, out_dir: Path, prefix: str = "d") -> list[Path]:
     """対象の指定（距離と位置を明示したもの）から、列ごとに d0 と d0 以外の行を並べた表を書く（design.md §11.7）。
-    距離が "all" の指定（重みなし版の全セル）では作らない。2026-10-24：組の一覧（"cells"）にも対応（pairs_from_spec）。"""
+    距離が "all" の指定（重みなし版の全セル）では作らない（pairs_from_spec）。"""
     out_dir = Path(out_dir)
     paths = []
     for pos, other in pairs_from_spec(spec):
@@ -216,19 +213,6 @@ def write_judgment_tables(ig_daily: pd.DataFrame, spec: dict, out_dir: Path) -> 
         df.to_csv(path, index=False, encoding=constants.CSV_ENCODING)
         paths.append(path)
     return paths
-
-
-def write_cross_judgment(time_daily: pd.DataFrame, space_daily: pd.DataFrame, position: int, out_dir: Path) -> Path | None:
-    """2 つの選び方の間：時間的な距離の d0 と特徴空間上の距離の d0 の判断値の表（p{列}_time_vs_space.csv）。差 ＝ 空間 − 時間。"""
-    df = build_judgment(judgment_values(time_daily, 0, position), judgment_values(space_daily, 0, position), "time_d0", "space_d0")
-    if df.empty:
-        logger.warning(f"該当データなしのため 2 つの選び方の間の判断値の表をスキップ: p{position}")
-        return None
-    out_dir = Path(out_dir)
-    out_dir.mkdir(parents=True, exist_ok=True)
-    path = out_dir / f"p{int(position)}_time_vs_space.csv"
-    df.to_csv(path, index=False, encoding=constants.CSV_ENCODING)
-    return path
 
 
 def write_tables(ig_daily: pd.DataFrame, daily_metrics: pd.DataFrame, out_dir: Path) -> list[Path]:

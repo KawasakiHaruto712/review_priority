@@ -32,7 +32,7 @@ def load_daily(project: str, version: str, kind: str = "time_distance") -> pd.Da
 
 
 def load_metrics(project: str, version: str, kind: str = "time_distance") -> pd.DataFrame | None:
-    """精度表の `daily_metrics.csv.gz` を読む（精度・件数の出どころ。RQ2 は feature_space_window の出力）。"""
+    """精度表の `daily_metrics.csv.gz` を読む（精度・件数の出どころ）。"""
     path = constants.metrics_path(project, version, kind)
     if not path.exists():
         logger.warning(f"[{project} {version}] {path} がありません"

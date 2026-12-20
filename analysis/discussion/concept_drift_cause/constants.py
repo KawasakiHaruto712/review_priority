@@ -4,10 +4,8 @@ design.md 参照。モデル・データ構築・特徴・label は `pretrained_
 probe と日次指標は `concept_drift_detection`（距離×時期行列の分析）の保存物から読む。
 ここに置くのは特徴量の寄与度分析固有の設定（対象セル・IG の刻み・出力先）。
 """
-import json
-
 from analysis.rq1.concept_drift_detection import constants as detection
-from src.common.path import DEFAULT_DATA_DIR, RESULTS_DIR
+from src.common.path import RESULTS_DIR
 
 # ── 出力 ─────────────────────────────────────────────
 OUTPUT_ROOT = RESULTS_DIR / "discussion" / "concept_drift_cause"
@@ -15,35 +13,26 @@ OUTPUT_ROOT = RESULTS_DIR / "discussion" / "concept_drift_cause"
 DETECTION_ROOT = detection.OUTPUT_ROOT
 
 # ── 種類（design.md §11.5。2026-10-21） ──────────────────────
-# time_distance＝RQ1（時期のずれ×評価時期の精度表。concept_drift_detection の出力を読む）
-# feature_distance＝RQ2（特徴のずれ×評価時期の精度表。feature_space_window の出力ファイルを読む。コードは import しない）
-KINDS = ("time_distance", "feature_distance")
-ROW_LABEL = {"time_distance": "時期のずれ", "feature_distance": "特徴のずれ"}
-# 2026-10-24（design.md §11.8）：図に書く行の名前は論文の言葉にし、RQ1・RQ2 とも d にそろえる（ROW_LABEL は図以外のために残す）
-ROW_DISPLAY = {"time_distance": "時間的な距離 d", "feature_distance": "特徴空間上の距離 d"}
+# time_distance＝時期のずれ×評価時期の精度表（concept_drift_detection の出力を読む）
+# 2026-12-21：feature_distance（feature_space_window の出力を読む）と、選んだ列（selection_comparison の出力を読む）は、
+# 読む先の分析を消したので一緒に消した（構成の一新の決めたこと A）。出力先のパスに入る kind の名前はそのまま
+KINDS = ("time_distance",)
+ROW_LABEL = {"time_distance": "時期のずれ"}
+# 2026-10-24（design.md §11.8）：図に書く行の名前は論文の言葉にする（ROW_LABEL は図以外のために残す）
+ROW_DISPLAY = {"time_distance": "時間的な距離 d"}
 # 図の評価時期は表示の番号 p' ＝ (列の数 − 1) − 保存物の p（保存物は p0 ＝ リリース直前）。3 列なら時期の名前を添える
 PHASE_NAMES = ("初期", "中期", "後期")
-FSW_ROOT = DEFAULT_DATA_DIR / "analysis" / "preliminary_analysis" / "feature_space_window"
 
 
 def set_variant_roots(variant_name: str) -> None:
-    """読み先（RQ1・RQ2 の精度表の出力）を版の種類に合わせる（2026-10-22。design.md §11.6）。
-    重みなし版は今のまま、重みあり版は各出力先の下の posw/。出力先 OUTPUT_ROOT は utils/variant.apply で切り替える。
-    2026-10-24：選んだ列（selection_comparison の出力）の読み先も切り替える（§11.9）。"""
+    """読み先（精度表の出力）を版の種類に合わせる（2026-10-22。design.md §11.6）。
+    重みなし版は今のまま、重みあり版は各出力先の下の posw/。出力先 OUTPUT_ROOT は utils/variant.apply で切り替える。"""
     from src.model import variant
-    global DETECTION_ROOT, FSW_ROOT, SELECTION_ROOT
+    global DETECTION_ROOT
     DETECTION_ROOT = variant.subdir(BASE_DETECTION_ROOT, variant_name)
-    FSW_ROOT = variant.subdir(BASE_FSW_ROOT, variant_name)
-    SELECTION_ROOT = variant.subdir(BASE_SELECTION_ROOT, variant_name)
 
 
 BASE_DETECTION_ROOT = DETECTION_ROOT      # 重みなし版の読み先（set_variant_roots の元）
-BASE_FSW_ROOT = FSW_ROOT
-# 2026-10-24（design.md §11.9）：選んだ列（selection_comparison の selected_columns.json）の読み先
-BASE_SELECTION_ROOT = DEFAULT_DATA_DIR / "analysis" / "preliminary_analysis" / "selection_comparison"
-SELECTION_ROOT = BASE_SELECTION_ROOT
-SELECTED_COLUMNS_NAME = "selected_columns.json"
-CROSS_KIND = "cross"                      # 2 つの選び方の間の判断値の表の置き場所（output_dir の kind に使う）
 
 
 def output_dir(project: str, version: str, kind: str):
@@ -53,8 +42,6 @@ def output_dir(project: str, version: str, kind: str):
 
 def metrics_path(project: str, version: str, kind: str):
     """精度表の日ごとの指標（そのセル値を出したモデルの特定と、図の題の recall@pos・AUC に使う）。"""
-    if kind == "feature_distance":
-        return FSW_ROOT / project / "feature_distance" / version / "daily_metrics.csv.gz"
     return DETECTION_ROOT / project / MODEL_NAME / version / "daily_metrics.csv.gz"
 
 # ── 対象セル（§6.1） ──────────────────────────────────
@@ -97,20 +84,7 @@ IG_TARGETS_TIME = {
     "go": {"go1.24": {"distances": [0, 1], "positions": [1]}},
     "typo3_cms": {"14.0.0": {"distances": [0, 2], "positions": [0, 2]}},
 }
-# RQ2：~~今回は空（計算しない）。中身を入れれば同じ仕組みで回る~~
-# ~~2026-10-23 改めた（本人判断 (b)。design.md §11.7）：g0 が上回った列と下回った列の両方（各 3 列）~~
-# 2026-10-23 再び改めた（本人判断。§11.7）：g0 が下回った 3 列だけ（RQ1 と同じ）。行は g0 と、その列で比べた相手。
-# 取り消した上回った列：go go1.21 p0（g0, g1）・go go1.24 p1（g0, g2）・qtdeclarative 6.7.0 p2（g0, g2）。足せば追記で計算できる
-IG_TARGETS_FEATURE = {
-    # 2026-10-24 三たび改めた（本人判断。design.md §11.7）：g0 が上回った列も戻す（行・列は 10/23 に取り消したものと同じ）
-    "go": {"go1.21": {"distances": [0, 1], "positions": [0]},
-           "go1.24": {"distances": [0, 2], "positions": [1]}},
-    "qtdeclarative": {"6.7.0": {"distances": [0, 2], "positions": [2]}},
-    # g0 が下回った列
-    "typo3_cms": {"13.1.0": {"distances": [0, 1], "positions": [0]},
-                  "13.3.0": {"distances": [0, 1], "positions": [2]}},
-    "qtcreator": {"14.0.0": {"distances": [0, 1], "positions": [0]}},
-}
+# 2026-12-21：RQ2（特徴空間上の距離）の対象 IG_TARGETS_FEATURE は、feature_space_window を消したので一緒に消した（決めたこと A）
 
 # ── IG（§2） ─────────────────────────────────────────
 IG_STEPS = 32            # 積分の段階数。基準点から実際の値までをこの数で刻む
@@ -200,50 +174,12 @@ def grid_shape(n_panels: int) -> tuple[int, int]:
     return (-(-n_panels // cols), cols)      # 切り上げ除算
 
 
-TARGETS_MODE = "manual"   # 2026-10-24（§11.9）："manual"＝手書きの対象（既定）／"selected"＝selection_comparison が選んだ列（--targets で切り替える）
-
-
-def selected_columns() -> dict:
-    """selection_comparison の selected_columns.json の中身（§11.9）。なければ FileNotFoundError。"""
-    path = SELECTION_ROOT / SELECTED_COLUMNS_NAME
-    if not path.exists():
-        raise FileNotFoundError(f"選んだ列のファイルがありません（先に selection_comparison を回す）: {path}")
-    return json.loads(path.read_text(encoding="utf-8"))
-
-
-def selected_targets(kind: str) -> dict:
-    """選んだ列から、その kind の対象 {project -> version -> {"cells": [[行, 列], ...]}}（列は保存物の番号。§11.9）。
-    同じ選び方の中は d ＝ 0 と相手、2 つの選び方の間は d ＝ 0（時間・空間の両方に入れる）。重なりは 1 つにまとめる。"""
-    sel = selected_columns()
-    cells: dict = {}
-
-    def add(c, d):
-        cells.setdefault(c["project"], {}).setdefault(c["version"], set()).add((int(d), int(c["position"])))
-
-    for side in sel["within"].get(kind, {}).values():
-        for c in side:
-            add(c, 0)
-            add(c, c["opponent"])
-    for side in sel.get("cross", {}).values():
-        for c in side:
-            add(c, 0)
-    return {p: {v: {"cells": sorted(s)} for v, s in vs.items()} for p, vs in cells.items()}
-
-
-def selected_cross() -> list[dict]:
-    """2 つの選び方の間で選んだ列（空間が上回った側・時間が上回った側の順）。"""
-    sel = selected_columns()
-    return [dict(c, side=side) for side, cols in sel.get("cross", {}).items() for c in cols]
-
-
 def targets(kind: str = "time_distance") -> dict:
-    """今の版の種類と精度表の種類に合う対象（project -> version -> 指定）。
-    2026-10-23（design.md §11.7）：重みあり版は IG_TARGETS_TIME（RQ1）／IG_TARGETS_FEATURE（RQ2）、重みなし版は今までどおり IG_TARGETS。
-    2026-10-24（§11.9）：TARGETS_MODE が "selected" なら、selection_comparison が選んだ列（指定は {"cells": [[行, 列], ...]}）。"""
-    if TARGETS_MODE == "selected":
-        return selected_targets(kind)
+    """今の版の種類に合う対象（project -> version -> 指定）。
+    2026-10-23（design.md §11.7）：重みあり版は IG_TARGETS_TIME、重みなし版は今までどおり IG_TARGETS。
+    2026-12-21：選んだ列（selection_comparison）と RQ2 の対象は消した（決めたこと A）。kind は time_distance だけ。"""
     if pre_variant() == "posw":
-        return IG_TARGETS_FEATURE if kind == "feature_distance" else IG_TARGETS_TIME
+        return IG_TARGETS_TIME
     return IG_TARGETS
 
 
