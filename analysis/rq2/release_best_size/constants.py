@@ -2,31 +2,28 @@
 
 ほかの分析の出力ファイルを読むだけで、ほかの分析のコードは import しない（design.md §0）。
 読み先・出力先は版の種類で切り替える（重みあり版は各フォルダの下の posw/）。
+2026-12-21：特徴空間による選び方（feature_space_window の出力を読む側）は、その分析を消したので一緒に外し、
+時間による選び方だけで回る形にした（構成の一新）。版の一覧は 4.1 の要約表の列から読む。
 """
 from pathlib import Path
 
-from src.common.path import DEFAULT_DATA_DIR, RESULTS_DIR
-
-_BASE = DEFAULT_DATA_DIR / "analysis" / "preliminary_analysis"
+from src.common.path import RESULTS_DIR
 
 # ── 出力 ─────────────────────────────────────────────
 OUTPUT_ROOT = RESULTS_DIR / "rq2" / "release_best_size"
 
 # ── 読み先（重みなし版の場所。set_variant_roots で版の種類に合わせる） ─────────
 BASE_LOOKBACK_ROOT = RESULTS_DIR / "preliminary" / "lookback_window"   # 時間による選び方の N 別の結果
-BASE_FSW_ROOT = _BASE / "feature_space_window"               # 特徴空間による選び方の N 別の結果と精度表
 BASE_DETECTION_ROOT = RESULTS_DIR / "rq1" / "concept_drift_detection"  # 時間による選び方の精度表（評価時期の対応）
 LOOKBACK_ROOT = BASE_LOOKBACK_ROOT
-FSW_ROOT = BASE_FSW_ROOT
 DETECTION_ROOT = BASE_DETECTION_ROOT
 
 
 def set_variant_roots(variant_name: str) -> None:
     """読み先を版の種類に合わせる（重みあり版は各フォルダの下の posw/）。出力先は variant.apply で切り替える。"""
     from src.model import variant
-    global LOOKBACK_ROOT, FSW_ROOT, DETECTION_ROOT
+    global LOOKBACK_ROOT, DETECTION_ROOT
     LOOKBACK_ROOT = variant.subdir(BASE_LOOKBACK_ROOT, variant_name)
-    FSW_ROOT = variant.subdir(BASE_FSW_ROOT, variant_name)
     DETECTION_ROOT = variant.subdir(BASE_DETECTION_ROOT, variant_name)
 
 
@@ -37,10 +34,10 @@ PROJECTS = ["qtbase", "qtcreator", "wikimedia_mediawiki_core", "qtdeclarative", 
 PAPER_ORDER = ["qtbase", "qtcreator", "qtdeclarative", "wikimedia_mediawiki_core", "go", "typo3_cms"]
 REPO_TEXT = {"qtbase": "qtbase", "qtcreator": "qtcreator", "qtdeclarative": "qtdeclarative",
              "wikimedia_mediawiki_core": "mediawiki/core", "go": "go", "typo3_cms": "TYPO3.CMS"}
-METHODS = ("time_distance", "feature_distance")             # 時間による選び方・特徴空間による選び方
-METHOD_LABEL = {"time_distance": "時間", "feature_distance": "特徴空間"}
-SIZE_COLUMN = {"time_distance": "window", "feature_distance": "size"}   # metrics.csv の N の列
-SELECTED_FILE = {"time_distance": "selected_window.json", "feature_distance": "selected_size.json"}
+METHODS = ("time_distance",)                                # 時間による選び方（2026-12-21：特徴空間による選び方は外した）
+METHOD_LABEL = {"time_distance": "時間"}
+SIZE_COLUMN = {"time_distance": "window"}                   # metrics.csv の N の列
+SELECTED_FILE = {"time_distance": "selected_window.json"}
 
 # N の候補（短い順。同点がそろったときはこの順で最初のもの。design.md §4）
 SIZES = ("1d", "3d", "1w", "2w", "1M", "2M")
@@ -55,32 +52,22 @@ ENCODING = "utf-8-sig"        # Excel で開いても文字化けしないよう
 
 def metrics_path(method: str, project: str, version: str) -> Path:
     """評価日 × N × seed の指標。"""
-    root = LOOKBACK_ROOT if method == "time_distance" else FSW_ROOT
-    return root / project / version / "metrics.csv"
+    return LOOKBACK_ROOT / project / version / "metrics.csv"
 
 
 def daily_path(method: str, project: str, version: str) -> Path:
     """精度表の評価日 × 行 × seed の指標（day → position の対応を読む）。"""
-    if method == "time_distance":
-        return DETECTION_ROOT / project / "set_transformer" / version / "daily_metrics.csv.gz"
-    return FSW_ROOT / project / "feature_distance" / version / "daily_metrics.csv.gz"
+    return DETECTION_ROOT / project / "set_transformer" / version / "daily_metrics.csv.gz"
 
 
 def selected_path(method: str) -> Path:
     """4.1 で選んだ N（リポジトリごと）。"""
-    root = LOOKBACK_ROOT if method == "time_distance" else FSW_ROOT
-    return root / "report" / SELECTED_FILE[method]
+    return LOOKBACK_ROOT / "report" / SELECTED_FILE[method]
 
 
 def summary_path(method: str, project: str) -> Path:
-    """4.1 の要約表（版ごと・全体の平均。テストで突き合わせる）。"""
-    root = LOOKBACK_ROOT if method == "time_distance" else FSW_ROOT
-    return root / project / "summary" / f"summary_{METRIC}.csv"
-
-
-def versions_path(project: str) -> Path:
-    """版の一覧（古い順）を持つ run_meta.json（特徴空間上の距離の精度表のもの。時間的な距離と同じ版）。"""
-    return FSW_ROOT / project / "feature_distance" / "run_meta.json"
+    """4.1 の要約表（版ごと・全体の平均。テストで突き合わせる。版の一覧もここの列から読む）。"""
+    return LOOKBACK_ROOT / project / "summary" / f"summary_{METRIC}.csv"
 
 
 def position_display(position: int) -> int:

@@ -22,12 +22,9 @@ logger = logging.getLogger(__name__)
 
 
 def positions(project: str, version: str) -> pd.Series:
-    """評価時期の対応（精度表と同じ）。時間と特徴空間の精度表で一致しなければ止める（design.md §2）。"""
-    t = readers.day_positions("time_distance", project, version)
-    f = readers.day_positions("feature_distance", project, version)
-    if not t.equals(f):
-        raise ValueError(f"{project} {version}：時間と特徴空間の精度表で評価時期の対応が一致しません")
-    return t
+    """評価時期の対応（時間的な距離の精度表と同じ。design.md §2）。
+    2026-12-21：特徴空間の精度表との一致の確かめは、その分析を消したので外した。"""
+    return readers.day_positions("time_distance", project, version)
 
 
 def build() -> pd.DataFrame:
@@ -65,7 +62,7 @@ def main() -> None:
 
 
 def _parse_args():
-    ap = argparse.ArgumentParser(description="リリースごとに適した日数 N（時間・特徴空間による選び方）")
+    ap = argparse.ArgumentParser(description="リリースごとに適した日数 N（時間による選び方）")
     variant.add_argument(ap)          # 省略すると重みあり版（design.md §7）
     return ap.parse_args()
 

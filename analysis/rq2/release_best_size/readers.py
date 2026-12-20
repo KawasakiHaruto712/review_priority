@@ -9,9 +9,10 @@ from analysis.rq2.release_best_size import constants
 
 
 def versions(project: str) -> list[str]:
-    """その project の評価する版（古い順）。"""
-    v = json.loads(constants.versions_path(project).read_text(encoding="utf-8"))["versions"]
-    return list(v)
+    """その project の評価する版（古い順）。4.1 の要約表の列（版・版_std・Ave・Ave_std）から版だけを取る。
+    2026-12-21：前は特徴空間上の距離の精度表の run_meta.json から読んでいた（その分析を消したので変えた。並びは 6 件とも同じと確認）。"""
+    cols = summary_table("time_distance", project).columns
+    return [c for c in cols if not c.endswith("_std") and c != "Ave"]
 
 
 def size_metrics(method: str, project: str, version: str) -> pd.DataFrame:

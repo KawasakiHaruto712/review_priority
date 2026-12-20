@@ -41,7 +41,7 @@ def markdown(table: pd.DataFrame) -> str:
 
 
 def latex(table: pd.DataFrame, summary: dict) -> str:
-    """論文用の表（design.md §5.1）。30 行 × 時間 p0〜p2・特徴空間 p0〜p2。4.1 の N と違うマスは太字。"""
+    """論文用の表（design.md §5.1）。30 行 × 選び方ごとの p0〜p2（2026-12-21 から時間だけ）。4.1 の N と違うマスは太字。"""
     lo = min(s["n_days_any_min"] for s in summary.values())
     hi = max(s["n_days_any_max"] for s in summary.values())
     n = constants.N_COLS
