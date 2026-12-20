@@ -1,13 +1,14 @@
 # concept_drift_cause
 
-事前分析 **特徴量の寄与度分析：距離×時期行列で見えた精度変動の原因を、モデル側から説明する**。
+考察 **特徴量の寄与度分析：距離×時期行列（RQ1）で見えた精度変動の原因を、モデル側から説明する**。
 
 距離×時期行列の分析（`concept_drift_detection`）は「いつ・どれだけ古い学習データだと精度が落ちるか」を示したが、「なぜ落ちたか」は答えない。ここでは **Integrated Gradients** で、**そのセルの精度を出したモデルが 15 個の特徴量をどう使っていたか**を符号付きで取り出す。
 
 - **正解ラベルで正例群／負例群に分け**、群ごとに 15 次元のプロファイルを出す。
 - **同じ seed の汎用ヘッド**も出す。汎用ヘッドは重みが更新されないので、その変化は**データが変わった分だけ**を表す。差し引けばモデルの変容が残る。
-- 本ディレクトリでは**事前学習も probe 学習もしない**。エンコーダは `pretrained_encoders` から、probe は **距離×時期行列の分析が保存したもの**を load する。
-- 詳細仕様は [design.md](./design.md)。用語は **Change** で統一。
+- 本ディレクトリでは**事前学習も probe 学習もしない**。エンコーダは事前学習の保存物（`src/model`。置き場所は `data/models/`）から、probe は **距離×時期行列の分析が保存したもの**を load する。
+- 詳細仕様は `docs/design/concept_drift_cause.md`（git の外）。用語は **Change** で統一。
+- 2026-12-21：特徴空間上の距離の精度表を読む形（`--kind feature_distance`）と、選んだ列を対象にする形（`--targets selected`）は、読む先の分析を消したので一緒に消した。
 
 ## 前提
 
@@ -22,18 +23,23 @@
 
 ## 使い方
 
-対象セルは `utils/constants.py` の `IG_TARGETS` で指定する（距離と位置のリストの直積。`"all"` 可）。
+対象セルは `constants.py` の `IG_TARGETS`（重みあり版は `IG_TARGETS_TIME`）で指定する（距離と位置のリストの直積。`"all"` 可）。
 
 ```bash
-# 計算：IG_TARGETS のセルについて IG を計算し ig_daily.csv.gz に追記
-python -m src.analysis.preliminary_analysis.concept_drift_cause.main --mode compute
+# 計算：対象のセルについて IG を計算し ig_daily.csv.gz に追記（--variant は必須）
+python -m analysis.discussion.concept_drift_cause.main --mode compute --variant posw
 
 # 抽出：保存済みから表を作る（何度でも／モデルを回さない）
-python -m src.analysis.preliminary_analysis.concept_drift_cause.main --mode extract
+python -m analysis.discussion.concept_drift_cause.main --mode extract
+
+# 図：保存済みから描く
+python -m analysis.discussion.concept_drift_cause.main --mode plot
 ```
+
+出力は `data/results/discussion/concept_drift_cause/<project>/set_transformer/time_distance/<版>/`（重みあり版は `concept_drift_cause/posw/` の下）。
 
 計算と抽出は分離してある。重い計算は一度だけ回し、**どのセル・どの特徴量を考察するかは後から切り出す**。
 
 ## 目安の時間
 
-全プロジェクトの最新版・全セルで **約 14.6 時間**。nova の 1 セルが約 2.8 分。詳細は design.md §10。
+全プロジェクトの最新版・全セルで **約 14.6 時間**。nova の 1 セルが約 2.8 分。詳細は `docs/design/concept_drift_cause.md` §10。

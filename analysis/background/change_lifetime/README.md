@@ -7,7 +7,7 @@ Change が「投稿されてから終了（マージ/リジェクト）するま
 その**形・中央値・裾の重さ**を把握できます。Change のライフサイクル特性を単体で見る用途のほか、
 他の分析・検証の裏づけ（例: `priority_distribution` の「検査の逆説」の確認）にも使えます。
 
-> 設計の詳細は [`design.md`](./design.md) を参照してください。
+> 設計の詳細は `docs/design/change_lifetime.md`（git の外）を参照してください。
 
 ## 🎯 何を測るか
 
@@ -26,21 +26,21 @@ Change が「投稿されてから終了（マージ/リジェクト）するま
 |---------|------|
 | `main.py` | エントリポイント。全プロジェクト×リリース×status グループを実行 |
 | `lifetime_calculator.py` | 母集団抽出・生存期間の計算・ヒストグラム/要約統計の算出 |
-| `utils/constants.py` | **設定の入口**（対象・lookback・ビン・単位・status グループ 等） |
-| `io/result_writer.py` | ヒストグラム結果の csv / json 出力 |
-| `visualization/plotter.py` | 頻度ヒストグラム / 箱ひげ図の描画 |
+| `constants.py` | **設定の入口**（対象・lookback・ビン・単位・status グループ 等） |
+| `result_writer.py` | ヒストグラム結果の csv / json 出力 |
+| `plotter.py` | 頻度ヒストグラム / 箱ひげ図の描画 |
 
 ## 🚀 実行方法
 
 プロジェクトのルートディレクトリ（`src/` がある場所）で実行します。
 
 ```bash
-python -m src.analysis.background_problem.change_lifetime.main
+python -m analysis.background.change_lifetime.main
 ```
 
-`utils/constants.py` の `TARGET_PROJECTS` × `STATUS_GROUPS` をすべて処理します。
+`constants.py` の `TARGET_PROJECTS` × `STATUS_GROUPS` をすべて処理します。
 
-## ⚙️ 主な設定（`utils/constants.py`）
+## ⚙️ 主な設定（`constants.py`）
 
 | 設定 | 説明 |
 |---|---|
@@ -55,7 +55,7 @@ python -m src.analysis.background_problem.change_lifetime.main
 
 ## 📤 出力
 
-`data/analysis/background_problem/change_lifetime/` 配下に保存されます。
+`data/results/background/change_lifetime/` 配下に保存されます。
 
 ```
 <project>/

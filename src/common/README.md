@@ -1,24 +1,25 @@
-# Config モジュール
+# common：共通の部品と設定
 
-アプリケーションの設定管理機能を提供するモジュールです。パス設定、設定ファイルの読み込み、各種定数の管理を行います。
+収集・特徴量・モデル・分析のどれからも使う部品と設定を置きます。
+2026-12-21 の構成の一新で、前の `src/config/`・`src/utils/`・`background_problem/common/` と、事前学習の設定をここにまとめました。
 
 ## 📁 ファイル構成
 
 | ファイル | 説明 |
 |---------|------|
-| `path.py` | ファイルパスとディレクトリの設定管理 |
-| `release_constants.py` | リリース分析用の定数定義 |
+| `path.py` | データの置き場所（`ROOT`・`RAW_DIR`・`TABLES_DIR`・`MODELS_DIR`・`RESULTS_DIR`） |
+| `settings.py` | 分析で共通の設定（対象の 6 件と版・事前学習とモデルの設定・版の種類）。前の `pretrained_encoders/utils/constants.py` |
+| `collect_targets.py` | 収集の対象（取得先・間隔・昔の本流の名前など）。前の `src/utils/constants.py` |
+| `data_loader.py` | Change とリリースの日の読み込み・サイクルの算出 |
+| `time_utils.py` | 日時の読み取り・所要時間の単位の変換・横軸の相対位置 |
+| `bot_detection.py` | ボットの判定（下の ①〜④） |
 | `bot_accounts.csv` | ボットの一覧（判定の決まり ④）。各行に出どころの URL を書く |
-
-## 🔧 主要機能
-
-### Path管理 (`path.py`)
-- **ディレクトリパス定義**: データ保存先、設定ファイル場所などの統一管理
-- **相対パス解決**: プロジェクトルートからの相対パス計算
-- **クロスプラットフォーム対応**: Windows/Linux/macOS対応のパス処理
+| `lang_identifier.py`・`linguist_languages.yml` | ファイルの拡張子から言語を判定する（[linguist_languages.README.md](linguist_languages.README.md)） |
+| `fonts.py` | 図の日本語フォント |
+| `parallel.py` | リポジトリごとに別々のプロセスで並べて回す |
 
 ### ボットの判定
-判定のコードは `src/utils/bot_detection.py`、設計書は `src/utils/bot_detection.md`。
+判定のコードは `src/common/bot_detection.py`、設計書は `docs/design/bot_detection.md`（git の外）。
 アカウントは、次の ①〜④ のどれかに当てはまればボットとみなす。
 
 | 順 | 決まり | 根拠 |
@@ -96,88 +97,60 @@
 
 </details>
 
-## 📋 設定項目
+## 📋 データの置き場所（`path.py`）
 
-### パス設定 (`path.py`)
 ```python
-# 主要なディレクトリパス
-DEFAULT_DATA_DIR: Path        # データ保存ディレクトリ
-DEFAULT_CONFIG: Path          # 設定ファイルディレクトリ
-DEFAULT_RESULTS_DIR: Path     # 結果出力ディレクトリ
+ROOT              # リポジトリのいちばん上
+DEFAULT_CONFIG    # src/common（bot_accounts.csv などの置き場所）
+DEFAULT_DATA_DIR  # data/
+RAW_DIR           # data/raw：集めたもの（collected・change_contents）
+TABLES_DIR        # data/tables：特徴量の表（features）・相関の結果（selection）・コードの情報（code_features）
+MODELS_DIR        # data/models：学習したエンコーダ
+RESULTS_DIR       # data/results：分析の出力（analysis/ と同じ並び）
 ```
+
+データの場所は、ここにある名前から組み立てます（ほかの場所で `parents[N]` などから組み立てない）。
 
 ## 🚀 使用方法
 
-### パス設定の利用
+### パスの利用
 
 ```python
-from src.config.path import DEFAULT_DATA_DIR, DEFAULT_CONFIG
+from src.common.path import RAW_DIR, RESULTS_DIR
 
-# データファイルの保存
-data_file = DEFAULT_DATA_DIR / "openstack" / "nova.json"
-
-# 設定ファイルの読み込み
-config_file = DEFAULT_CONFIG / "bot_accounts.csv"
+changes_dir = RAW_DIR / "collected" / "qtbase" / "changes"
+out_dir = RESULTS_DIR / "rq1" / "concept_drift_detection"
 ```
 
 ### ボットの判定の利用
 
 ```python
-from src.utils.bot_detection import BotDetector, host_of
+from src.common.bot_detection import BotDetector, host_of
 
 detector = BotDetector(host_of("nova"))   # ホストごとに作る
 detector.is_bot(message["author"])        # ①〜④ のどれかに当てはまれば True
 detector.reason(message["author"])        # "service_user" / "gserviceaccount" / "name" / "list" / None
 ```
 
-## 📁 ディレクトリ構造
+## 📁 データのディレクトリ構造
 
 ```
-data/                          # DEFAULT_DATA_DIR
-├── openstack/                 # OpenStackデータ
-│   ├── component_summary.csv
-│   ├── releases_summary.csv
-│   └── [project]/
-│       ├── changes/
-│       └── commits/
-├── processed/                 # 処理済みデータ
-└── results/                   # 分析結果
-
-src/config/                        # DEFAULT_CONFIG
-├── path.py                        # パス定義
-├── release_constants.py           # リリース分析用の定数
-└── bot_accounts.csv               # ボットの一覧（出どころ付き）
+data/
+  raw/
+    collected/          集めた Change（<リポジトリ>/changes/）・リリースの区切りの表・本流の表・releases_repo/
+    change_contents/    版ごとのファイルの中身（git のベアリポジトリ）
+  tables/
+    features/           特徴量の表（<リポジトリ>/pretrain.npz・eval.npz と、指紋の入った *_meta.json）
+    selection/          特徴量の選び直し（相関の結果）
+    code_features/      コードの情報
+  models/               事前学習したエンコーダ
+  results/              分析の出力（background・preliminary・rq1・rq2・discussion）
+  archive/              zip にした古いもの
 ```
 
-## ⚙️ 環境変数
+置き場所を変えたいときは `path.py` を直します（環境変数での切り替えはありません）。
 
-以下の環境変数で設定をオーバーライド可能：
-
-```bash
-# データディレクトリの変更
-export REVIEW_PRIORITY_DATA_DIR="/custom/data/path"
-
-# 設定ディレクトリの変更
-export REVIEW_PRIORITY_CONFIG_DIR="/custom/config/path"
-```
-
-## 🔧 カスタマイズ
-
-### 新しいパスの追加
-
-```python
-# path.py に追加
-CUSTOM_OUTPUT_DIR = DEFAULT_DATA_DIR / "custom_output"
-```
-
-### ボットの一覧への追加
+## 🔧 ボットの一覧への追加
 
 `bot_accounts.csv` に行を足すときは、①〜③ で拾えないことと出どころの資料があることを確かめ、
-`host`・`source`・`url` を必ず書く（`src/utils/bot_detection.md` §2.3・§2.5）。上の表も同時に直す。
-
-## ⚠️ 注意事項
-
-1. **設定ファイルの権限**: 認証情報を含む場合は適切な権限設定
-2. **パスの存在確認**: 指定されたパスが存在しない場合の自動作成
-3. **設定の検証**: 不正な設定値に対するエラーハンドリング
-4. **環境依存**: OS固有のパス区切り文字への対応
+`host`・`source`・`url` を必ず書く（`docs/design/bot_detection.md` §2.3・§2.5）。上の表も同時に直す。
