@@ -11,8 +11,10 @@ import logging
 import numpy as np
 import pandas as pd
 
+from src.analysis.preliminary_analysis.concept_drift_cause.io.ig_store import feature_columns
 from src.analysis.preliminary_analysis.concept_drift_cause.utils import constants
-from src.analysis.preliminary_analysis.pretrained_encoders.model.set_transformer import FEATURE_NAMES   # MODEL_FEATURES
+
+# 特徴量の列は ig_daily の表から取る（リポジトリごとに違う。pretrained_encoders/design.md §16.4。2026-12-16）
 
 logger = logging.getLogger(__name__)
 
@@ -47,19 +49,21 @@ def build_series(daily: pd.DataFrame, series: str, group: str) -> pd.DataFrame |
     違いだけが残る。
     """
     g = daily[daily["group"] == group]
+    names = feature_columns(daily)
     if series == "probe":
         out = g[g["head"] == "probe"].copy()
     elif series == "general":
         out = g[g["head"] == "general"].copy()
     elif series == "diff":
         p = g[g["head"] == "probe"].copy()
-        gen = g[g["head"] == "general"][["day", "seed"] + FEATURE_NAMES]
+        gen = g[g["head"] == "general"][["day", "seed"] + names]
         out = p.merge(gen, on=["day", "seed"], suffixes=("", "_g"), how="inner")
         missing = len(p) - len(out)
         if missing:
             logger.warning(f"同じ (評価日, seed) の汎用ヘッドが無い行が {missing} 件あり除外しました")
-        for f in FEATURE_NAMES:
+        for f in names:
             out[f] = out[f] - out[f + "_g"]
+        out = out.drop(columns=[f + "_g" for f in names])   # 特徴量の列を ig_daily と同じにしておく（cell_stats が列から取るため）
     else:
         raise ValueError(f"未知の系列: {series}")
     if out.empty:
@@ -76,11 +80,12 @@ def cell_stats(rows: pd.DataFrame) -> pd.DataFrame:
     if "position" not in rows.columns:
         raise ValueError("position 列がありません")
     keys = ["distance", "position"]
+    names = feature_columns(rows)
     rows = rows.copy()
-    for f in FEATURE_NAMES:
+    for f in names:
         rows[f + "_abs"] = rows[f].abs()
-    agg = {f: ["mean", "std"] for f in FEATURE_NAMES}
-    agg.update({f + "_abs": ["mean"] for f in FEATURE_NAMES})
+    agg = {f: ["mean", "std"] for f in names}
+    agg.update({f + "_abs": ["mean"] for f in names})
     agg["day"] = ["nunique"]
     t = rows.groupby(keys, dropna=False).agg(agg)
     t.columns = [f"{a}_std" if b == "std" else ("n_days" if a == "day" else
@@ -124,9 +129,10 @@ def axis_limit(stats_by_cell: list[pd.DataFrame]) -> float:
     for t in stats_by_cell:
         if t is None or t.empty:
             continue
-        mean = t[FEATURE_NAMES].abs()
-        std = t[[f + "_std" for f in FEATURE_NAMES]].fillna(0.0)
-        std.columns = FEATURE_NAMES
+        names = [c[: -len("_std")] for c in t.columns if str(c).endswith("_std")]   # cell_stats の表の特徴量（§16.4）
+        mean = t[names].abs()
+        std = t[[f + "_std" for f in names]].fillna(0.0)
+        std.columns = names
         vals.append((mean + std).values.ravel())
     if not vals:
         return 1.0

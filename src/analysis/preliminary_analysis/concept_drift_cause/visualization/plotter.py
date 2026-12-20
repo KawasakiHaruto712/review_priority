@@ -22,7 +22,6 @@ import pandas as pd
 
 from src.analysis.preliminary_analysis.concept_drift_cause.utils import constants
 from src.analysis.preliminary_analysis.lookback_window.visualization._fonts import configure_japanese_font
-from src.analysis.preliminary_analysis.pretrained_encoders.model.set_transformer import FEATURE_NAMES   # MODEL_FEATURES
 
 logger = logging.getLogger(__name__)
 
@@ -44,11 +43,21 @@ def top_features(row: pd.Series, top_n: int | None = None) -> list[str]:
     _absmean がない行（古い形の表）は |平均| で代える。同じ値は特徴量の並びの順。top_n が None なら全特徴量。
     """
     top_n = constants.PLOT_TOP_N if top_n is None else top_n
-    score = [abs(float(row.get(f + "_absmean", abs(float(row[f]))))) for f in FEATURE_NAMES]
-    order = sorted(range(len(FEATURE_NAMES)), key=lambda k: (-np.nan_to_num(score[k], nan=-1.0), k))
+    names = row_features(row)
+    score = [abs(float(row.get(f + "_absmean", abs(float(row[f]))))) for f in names]
+    order = sorted(range(len(names)), key=lambda k: (-np.nan_to_num(score[k], nan=-1.0), k))
     if top_n is not None:
         order = order[:top_n]
-    return [FEATURE_NAMES[k] for k in order]
+    return [names[k] for k in order]
+
+
+def row_features(row: pd.Series) -> list[str]:
+    """セルの表の行にある特徴量（<特徴量> と <特徴量>_std の両方がある列。表の並びのまま）。
+    profiles.cell_stats の表と抽出の表のどちらにも _std がある。
+    特徴量はリポジトリごとに違うので、決まった一覧を使わない（pretrained_encoders/design.md §16.4。2026-12-16）。"""
+    cols = {str(c) for c in row.index}
+    return [str(c)[: -len("_std")] for c in row.index
+            if str(c).endswith("_std") and str(c)[: -len("_std")] in cols]
 
 
 def _draw_bars(ax, row: pd.Series, lim: float, *, show_labels: bool,

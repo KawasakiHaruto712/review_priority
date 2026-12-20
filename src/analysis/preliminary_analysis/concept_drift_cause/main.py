@@ -41,7 +41,7 @@ from src.analysis.preliminary_analysis.pretrained_encoders.dataset import record
 from src.analysis.preliminary_analysis.pretrained_encoders.features import feature_builder
 from src.analysis.preliminary_analysis.pretrained_encoders.io import store
 from src.analysis.preliminary_analysis.pretrained_encoders.model import set_transformer as st
-from src.analysis.preliminary_analysis.pretrained_encoders.model.set_transformer import FEATURE_NAMES
+from src.analysis.preliminary_analysis.pretrained_encoders.features.feature_set import model_features
 from src.analysis.preliminary_analysis.pretrained_encoders.utils import variant
 from src.utils.bot_detection import BotDetector, host_of
 
@@ -94,8 +94,12 @@ def _seed_count_ok(daily: pd.DataFrame, project: str, version: str) -> bool:
     return False
 
 
-def _rows(run_id: str, day, position: int, distance, seed: int, head: str, prof: dict) -> list[dict]:
-    """1 モデルのプロファイルを ig_daily の行（正例群・負例群の 2 行）にする。"""
+def _rows(run_id: str, day, position: int, distance, seed: int, head: str, prof: dict,
+          features: list[str]) -> list[dict]:
+    """1 モデルのプロファイルを ig_daily の行（正例群・負例群の 2 行）にする。
+
+    features：プロファイルの並びの特徴量の名前（そのリポジトリの一覧。pretrained_encoders/design.md §16.4。2026-12-16）。
+    """
     out = []
     for group, n_key in (("pos", "n_pos"), ("neg", "n_neg")):
         vec = prof[group]
@@ -104,7 +108,9 @@ def _rows(run_id: str, day, position: int, distance, seed: int, head: str, prof:
         row = {"run_id": run_id, "day": day.isoformat(), "position": int(position),
                "distance": distance, "seed": int(seed), "head": head, "group": group,
                "n_changes": int(prof[n_key])}
-        row.update({f: float(v) for f, v in zip(FEATURE_NAMES, vec)})
+        if len(vec) != len(features):
+            raise ValueError(f"IG のプロファイルの長さ {len(vec)} が、特徴量の数 {len(features)} と違います")
+        row.update({f: float(v) for f, v in zip(features, vec)})
         out.append(row)
     return out
 
@@ -205,7 +211,8 @@ def compute_version(project: str, version: str, spec: dict, *, feat_table, rel_d
                 f"レコード生成 {rec_start.date()} から / 距離 {len(distances)} × 位置 {len(target_pos)}）---")
     # 2026-10-18 改めた：feature_table の評価期間の表から、距離×時期行列の分析と同じ範囲を切り出す（design.md §0）
     from src.analysis.preliminary_analysis.feature_table.build.sets import day_sets_from_table
-    day_sets = {s.t.date(): s for s in day_sets_from_table(feat_table, rec_start, ce_R,
+    features = model_features(project)   # そのリポジトリの一覧（load_pretrained で保存の並びと同じことを確かめ済み。§16.4）
+    day_sets = {s.t.date(): s for s in day_sets_from_table(feat_table, rec_start, ce_R, features=features,
                                                              max_set_size=detection.MAX_SET_SIZE)}
     pos_of = (binning.position_by_fraction(ce_R, cycle, grid, detection.BIN_DAY_ALIGNED) if thirds
               else binning.position_of_days(ce_R, step, grid, detection.BIN_DAY_ALIGNED))
@@ -260,7 +267,7 @@ def compute_version(project: str, version: str, spec: dict, *, feat_table, rel_d
             prof = ig.day_profiles(encoders[seed][0], head, feats_std, eval_set.labels,
                                    constants.IG_STEPS, device, ctx_block=ctx_block, step_chunk=constants.IG_STEP_CHUNK,
                                    items=items)
-            rows += _rows(run_id, X, p0, d, seed, "probe", prof)
+            rows += _rows(run_id, X, p0, d, seed, "probe", prof, features)
             used_seeds.add(seed)
         # 汎用ヘッドは距離に依存しないので、その日に使われた seed の種類ぶんだけ（§5.5）
         # 2026-10-23：計算するかは設定で選ぶ（IG_GENERAL_HEAD。§11.7）
@@ -268,7 +275,7 @@ def compute_version(project: str, version: str, spec: dict, *, feat_table, rel_d
             prof = ig.day_profiles(encoders[seed][0], encoders[seed][1], feats_std,
                                    eval_set.labels, constants.IG_STEPS, device, ctx_block=ctx_block,
                                    step_chunk=constants.IG_STEP_CHUNK, items=items)
-            rows += _rows(run_id, X, p0, "general", seed, "general", prof)
+            rows += _rows(run_id, X, p0, "general", seed, "general", prof, features)
         if used_seeds:      # 1 モデルでも計算した日だけ、その日の全 Change と使ったかを残す（§11.7）
             sample_rows += _sample_rows(run_id, X, eval_set, items)
         if n % 10 == 0 or n == len(eval_days):
@@ -504,6 +511,10 @@ if __name__ == "__main__":
     args = _parse_args()
     _v = variant.apply(variant.resolve(args.variant, writing=(args.mode == "compute")), constants)
     constants.set_variant_roots(_v)   # 精度表の probe・daily_metrics の読み先も版の種類に合わせる（design.md §11.6）
+    if args.targets == "selected":
+        # 2026-12-16（pretrained_encoders/design.md §16.4）：selection_comparison を選び直しに合わせて直さないので、その出力を読む形は止める
+        sys.exit("--targets selected は 12/16 の特徴量の選び直しに対応していません（selection_comparison を直さないため。"
+                 "pretrained_encoders/design.md §16.4）。対象は手で書いてください（--targets manual。既定）")
     constants.TARGETS_MODE = args.targets      # 2026-10-24（§11.9）：対象を手書きか、選んだ列か
     if args.mode == "compute":
         compute(projects=args.project, versions=args.version, all_versions=args.all_versions,

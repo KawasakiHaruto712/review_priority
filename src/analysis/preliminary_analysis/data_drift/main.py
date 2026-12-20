@@ -30,7 +30,7 @@ from src.analysis.preliminary_analysis.data_drift.stats.aggregate import to_cell
 from src.analysis.preliminary_analysis.data_drift.stats.runner import run_version
 from src.analysis.preliminary_analysis.data_drift.utils import constants, parallel
 from src.analysis.preliminary_analysis.data_drift.visualization import plotter
-from src.analysis.preliminary_analysis.pretrained_encoders.features.feature_set import MODEL_FEATURES
+from src.analysis.preliminary_analysis.pretrained_encoders.features.feature_set import model_features
 from src.analysis.preliminary_analysis.pretrained_encoders.utils import constants as pre
 from src.analysis.preliminary_analysis.pretrained_encoders.utils import variant
 
@@ -77,6 +77,7 @@ def run(kind: str, project: str, versions: list[str]) -> None:
     if kind == feature_distance.KIND:           # RQ2 は表のつなぎ方と部品の作り方が違う（2026-10-22）
         return _run_feature_distance(project, versions)
     rel_df = load_release_dates()
+    features = model_features(project)   # そのリポジトリの一覧（pretrained_encoders/design.md §16.4。2026-12-16）
     table = ensure_table(project, "eval", rel_df=rel_df)
     mod = PAIRINGS[kind]
     meta = {}
@@ -87,9 +88,9 @@ def run(kind: str, project: str, versions: list[str]) -> None:
             logger.warning(f"スキップ [{project} {v}]: {e}")
             continue
         day_sets = {s.t.date(): s for s in day_sets_from_table(table, pairing.record_start, pairing.ce_R,
-                                                                 max_set_size=pre.MAX_SET_SIZE)}
+                                                                 features=features, max_set_size=pre.MAX_SET_SIZE)}
         logger.info(f"--- {project} {v}：段数 {pairing.rows}・窓長 {pairing.window}・刻み {pairing.step}・日の集合 {len(day_sets)}")
-        daily, counts = run_version(day_sets, pairing, list(MODEL_FEATURES))
+        daily, counts = run_version(day_sets, pairing, features)
         cells = to_cells(daily)
         logger.info(f"保存: {writer.save(kind, project, v, daily, cells, counts)}（評価日ごと {len(daily)} 行）")
         meta[v] = {"window": pairing.window, "step": pairing.step, "rows": pairing.rows}
@@ -110,14 +111,15 @@ def _run_feature_distance(project: str, versions: list[str]) -> None:
     if not pairings:
         return
     keep = set().union(*(p.needed_days() for p in pairings.values()))
-    day_sets, pretrain_days = load_day_sets(project, load_release_dates(), keep=keep)
+    features = model_features(project)   # そのリポジトリの一覧（pretrained_encoders/design.md §16.4。2026-12-16）
+    day_sets, pretrain_days = load_day_sets(project, load_release_dates(), features, keep=keep)
     meta = {}
     for v, pairing in pairings.items():
         pairing.pretrain_days = pretrain_days
         n_pairs = len(pairing.positions) * pairing.rows
         logger.info(f"--- {project} {v}：段数 {pairing.rows}・k {pairing.window}・刻み {pairing.step}・評価日 {len(pairing.positions)}"
                     f"・seed を選べた（評価日, 行）{len(pairing.seeds)} / {n_pairs}")
-        daily, counts = run_version(day_sets, pairing, list(MODEL_FEATURES))
+        daily, counts = run_version(day_sets, pairing, features)
         cells = to_cells(daily)
         logger.info(f"保存: {writer.save(kind, project, v, daily, cells, counts)}（評価日ごと {len(daily)} 行）")
         meta[v] = {"window": pairing.window, "step": pairing.step, "rows": pairing.rows}

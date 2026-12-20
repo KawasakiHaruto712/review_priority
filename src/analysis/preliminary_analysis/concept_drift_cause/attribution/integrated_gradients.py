@@ -18,9 +18,8 @@ import numpy as np
 import torch
 
 from src.analysis.preliminary_analysis.pretrained_encoders.model import set_transformer as st
-from src.analysis.preliminary_analysis.pretrained_encoders.model.set_transformer import FEATURE_NAMES
 
-N_FEATURES = len(FEATURE_NAMES)
+# 特徴量の数は入力（feats_std の列の数）から取る（リポジトリごとに違う。pretrained_encoders/design.md §16.4。2026-12-16）
 
 
 def _alphas(steps: int, device) -> torch.Tensor:
@@ -40,7 +39,7 @@ def item_attributions(encoder, head, feats_std: np.ndarray, steps: int, device,
     """
     n_items = feats_std.shape[0]
     idx = list(range(n_items)) if items is None else list(items)
-    out = np.zeros((len(idx), N_FEATURES), dtype=np.float64)
+    out = np.zeros((len(idx), feats_std.shape[1]), dtype=np.float64)
     if n_items == 0 or not idx:
         return out
 
@@ -89,8 +88,8 @@ def day_profiles(encoder, head, feats_std: np.ndarray, labels, steps: int, devic
     pos = attrs[y == 1]
     neg = attrs[y == 0]
     return {
-        "pos": pos.mean(axis=0) if len(pos) else np.full(N_FEATURES, np.nan),
-        "neg": neg.mean(axis=0) if len(neg) else np.full(N_FEATURES, np.nan),
+        "pos": pos.mean(axis=0) if len(pos) else np.full(attrs.shape[1], np.nan),
+        "neg": neg.mean(axis=0) if len(neg) else np.full(attrs.shape[1], np.nan),
         "n_pos": int(len(pos)),
         "n_neg": int(len(neg)),
     }

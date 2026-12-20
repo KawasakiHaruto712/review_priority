@@ -20,12 +20,10 @@ import torch
 import torch.nn as nn
 
 from src.analysis.preliminary_analysis.pretrained_encoders.dataset.set_builder import TSet
-from src.analysis.preliminary_analysis.pretrained_encoders.features.feature_set import MODEL_FEATURES
 from src.analysis.preliminary_analysis.pretrained_encoders.utils import constants
 
-# モデルの入力の並び（相関で残した特徴量。design.md §12.5。2026-10-18 に FEATURE_NAMES（既存の 15 個）から改めた）
-FEATURE_NAMES = MODEL_FEATURES
-FEATURE_DIM = len(MODEL_FEATURES)
+# モデルの入力の並びはリポジトリごと（features/feature_set.model_features。design.md §16.2）。
+# 2026-12-16：読み込んだ時点で 1 つに決まる FEATURE_NAMES・FEATURE_DIM はやめた。入力の数は Scaler の長さか config から取る。
 
 
 # ── デバイス（CUDA → MPS → CPU。2026-10-20 改めた：旧版は MPS → CPU。design.md §14.4） ─────────────
@@ -79,13 +77,20 @@ class Scaler:
         self.std = np.where(std < 1e-8, 1.0, std)  # 分散0の特徴で割らないよう保護
 
     @classmethod
-    def fit(cls, sets: list[TSet]) -> "Scaler":
+    def fit(cls, sets: list[TSet], feature_dim: int) -> "Scaler":
+        """feature_dim：特徴量の数（そのリポジトリの一覧の長さ。design.md §16.2）。集合の列の数が違えば止める。"""
         # 集合の特徴は list でも numpy の配列でもよい（表から作った集合は配列のまま。feature_table/design.md §2.9）
         parts = [np.asarray(s.feats, dtype=np.float64).reshape(len(s), -1) for s in sets if len(s)]
         if not parts:
-            return cls(np.zeros(FEATURE_DIM), np.ones(FEATURE_DIM))
+            return cls(np.zeros(feature_dim), np.ones(feature_dim))
         feats = np.concatenate(parts, axis=0)
+        if feats.shape[1] != feature_dim:
+            raise ValueError(f"集合の特徴量の数 {feats.shape[1]} が、一覧の数 {feature_dim} と違います")
         return cls(feats.mean(axis=0), feats.std(axis=0))
+
+    @property
+    def feature_dim(self) -> int:
+        return int(np.asarray(self.mean).shape[0])
 
     def transform(self, feats: np.ndarray) -> np.ndarray:
         return (feats - self.mean) / self.std
@@ -95,11 +100,12 @@ class Scaler:
 def _pad_batch(sets: list[TSet], scaler: Scaler, device: torch.device):
     """集合のリストを (feats, labels, valid_mask) テンソルにパディングする。
 
-    feats: (B, Lmax, 15) 標準化済み / labels: (B, Lmax) / valid_mask: (B, Lmax) True=有効, False=パディング
+    feats: (B, Lmax, 特徴量の数) 標準化済み / labels: (B, Lmax) / valid_mask: (B, Lmax) True=有効, False=パディング
+    特徴量の数は scaler の長さ（design.md §16.2）。
     """
     b = len(sets)
     lmax = max(len(s) for s in sets)
-    feats = np.zeros((b, lmax, FEATURE_DIM), dtype=np.float32)
+    feats = np.zeros((b, lmax, scaler.feature_dim), dtype=np.float32)
     labels = np.zeros((b, lmax), dtype=np.float32)
     valid = np.zeros((b, lmax), dtype=bool)
     for i, s in enumerate(sets):
@@ -156,9 +162,11 @@ def _context_batch(sets: list[TSet], lmax: int, device: torch.device) -> torch.T
 
 # ── エンコーダ（自己注意・位置エンコなし＝集合として扱う。design.md §3） ──
 class SetEncoder(nn.Module):
-    def __init__(self, d_model: int, n_layers: int, n_heads: int, ffn_dim: int, dropout: float):
+    def __init__(self, d_model: int, n_layers: int, n_heads: int, ffn_dim: int, dropout: float, *, feature_dim: int):
+        """feature_dim：入力の特徴量の数（そのリポジトリの一覧の長さ。design.md §16.2）。"""
         super().__init__()
-        self.input_proj = nn.Linear(FEATURE_DIM, d_model)
+        self.feature_dim = feature_dim
+        self.input_proj = nn.Linear(feature_dim, d_model)
         layer = nn.TransformerEncoderLayer(
             d_model=d_model, nhead=n_heads, dim_feedforward=ffn_dim,
             dropout=dropout, batch_first=True, activation="relu")
@@ -279,7 +287,7 @@ def pretrain(pretrain_sets: list[TSet], scaler: Scaler, seed: int, device: torch
     """
     torch.manual_seed(seed)
     encoder = SetEncoder(constants.D_MODEL, constants.N_LAYERS, constants.N_HEADS,
-                         constants.FFN_DIM, constants.DROPOUT).to(device)
+                         constants.FFN_DIM, constants.DROPOUT, feature_dim=scaler.feature_dim).to(device)   # 入力の数は Scaler から（§16.2）
     head = _make_head().to(device)
     params = list(encoder.parameters()) + list(head.parameters())
     opt = torch.optim.Adam(params, lr=constants.PRETRAIN_LR)
@@ -379,7 +387,7 @@ def predict(head: Head, eval_embeds: list[np.ndarray], eval_sets: list[TSet], de
 # **既存の関数は変更しない**（lookback_window / concept_drift_detection に影響させないため）。
 
 def standardize_feats(scaler: Scaler, feats) -> np.ndarray:
-    """集合の特徴を標準化した (L, 15) の float32 配列にする（パディングしない）。
+    """集合の特徴を標準化した (L, 特徴量の数) の float32 配列にする（パディングしない）。
 
     `_pad_batch` と同じ変換だが、IG は補間したテンソルを自分で組み立てるので単体で使えるものが要る。
     なお**標準化は IG の値に影響しない**（勾配側と差分側で打ち消し合う）ので、

@@ -73,6 +73,8 @@ def run(project: str, versions: list[str], n_seeds: int | None) -> None:
     # seed ごとに (encoder, general_head, scaler) を load
     cutoff = constants.cutoff_for(project)
     loaded = [store.load_pretrained(project, cutoff, s, device) for s in seeds]
+    # 集合に入れる特徴量は、読み込んだエンコーダの並び（＝そのリポジトリの一覧。pretrained_encoders/design.md §16.3・§16.4）
+    features = list(loaded[0][3]["feature_names"])
 
     for version in versions:
         try:
@@ -83,7 +85,7 @@ def run(project: str, versions: list[str], n_seeds: int | None) -> None:
         span_start = window_sweep.span_start_for(cs_R)
         logger.info(f"--- {project} {version}（サイクル {cs_R.date()}〜{ce_R.date()} / "
                     f"学習データ開始 {span_start.date()}）---")
-        day_sets = window_sweep.build_day_sets(feat_table, span_start, ce_R)
+        day_sets = window_sweep.build_day_sets(feat_table, span_start, ce_R, features)
         eval_dates = [d for d in sorted(day_sets) if cs_R.date() <= d <= ce_R.date()]
         logger.info(f"評価日数: {len(eval_dates)} / 全日集合: {len(day_sets)}")
 

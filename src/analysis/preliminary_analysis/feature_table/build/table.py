@@ -23,6 +23,8 @@ from src.analysis.preliminary_analysis.feature_table import constants as C
 from src.analysis.preliminary_analysis.feature_table.build import fingerprint
 from src.analysis.preliminary_analysis.pretrained_encoders.dataset import record_builder
 from src.analysis.preliminary_analysis.pretrained_encoders.features import feature_builder
+from src.analysis.preliminary_analysis.pretrained_encoders.features.code.constants import CODE_FEATURES
+from src.analysis.preliminary_analysis.pretrained_encoders.features.code.index import CodeFeatureIndex
 from src.analysis.preliminary_analysis.pretrained_encoders.features.extra import common, status, ticket, waiting
 from src.analysis.preliminary_analysis.pretrained_encoders.features.extra.index import CoreIndex
 from src.analysis.preliminary_analysis.pretrained_encoders.utils import constants as pre
@@ -90,32 +92,45 @@ class _Chunks:
 
 def build_arrays(changes: list[dict], project: str, pool_start: datetime, cycle_end: datetime,
                  detector: BotDetector, all_prs: pd.DataFrame, rel_df: pd.DataFrame,
-                 main_branches: set[str]) -> tuple[dict[str, np.ndarray], dict]:
-    """事前学習と同じレコード（record_builder.iter_records）に 67 個の特徴量と代わりの値の印を付けた表の配列と、集計を返す。"""
+                 main_branches: set[str], *, code_index: CodeFeatureIndex) -> tuple[dict[str, np.ndarray], dict]:
+    """事前学習と同じレコード（record_builder.iter_records）に 79 個の特徴量と代わりの値の印を付けた表の配列と、集計を返す。
+
+    コードの情報の 12 個は code_index（版ごとの表）から、t の時点で最新の版の値を引く（§2.2。2026-12-16 追加）。
+    最新の版の中身が取れない（unavailable）レコードは表に入れず、数を集計に残す（pretrained_encoders/design.md §13.9.4）。
+    表に無い版を引いたときは CodeFeatureIndex が止める（黙って抜かさない）。
+    """
     facts_by_idx = [common.build_change_facts(ch, project, detector) for ch in changes]
     facts = [f for f in facts_by_idx if f is not None]
     sidx = status.StatusIndex(facts, project, CoreIndex(facts))
     fill_pos = {n: k for k, n in enumerate(C.FILLABLE_NAMES)}
     feat_pos = {n: k for k, n in enumerate(C.ALL_FEATURE_NAMES)}
     chunks = _Chunks(len(C.ALL_FEATURE_NAMES), len(C.FILLABLE_NAMES))
-    stats = {"no_revision_records": 0}
+    stats = {"no_revision_records": 0, "code_unavailable_records": 0}
+    code_unavailable_changes: set[int] = set()
     for idx, rec in record_builder.iter_records(changes, project, pool_start, cycle_end, detector, all_prs, rel_df):
         f = facts_by_idx[idx]
         if f is None:          # 作成時刻のない Change はレコードにならないので起きない
             raise RuntimeError(f"[{project}] レコードの Change {rec.change_id} の ChangeFacts がありません")
         if f.latest_revision(rec.t) is None:
-            stats["no_revision_records"] += 1          # 起きないはず（§12.4）。起きたら記録に残す
+            stats["no_revision_records"] += 1          # 起きないはず（§12.4）。起きたら記録に残す（下の code_index で止まる）
+        cv = code_index.features(f, rec.t)
+        if cv is None:         # 最新の版の中身が取れない → このレコードは使わない（§13.9.4）
+            stats["code_unavailable_records"] += 1
+            code_unavailable_changes.add(int(rec.change_id))
+            continue
         filled = set(rec.filled)
         tv = ticket.ticket_features(f, rec.t, project, main_branches)
         sv = sidx.features(f, rec.t, filled)
         wv = waiting.waiting_features(f, rec.t, project, filled)
         row = list(rec.features) + [tv[k] for k in ticket.TICKET_FEATURES] \
-            + [sv[k] for k in status.STATUS_FEATURES] + [wv[k] for k in waiting.WAITING_FEATURES]
+            + [sv[k] for k in status.STATUS_FEATURES] + [wv[k] for k in waiting.WAITING_FEATURES] \
+            + [cv[k] for k in CODE_FEATURES]
         chunks.add(rec.change_id, rec.t, rec.created, rec.decision_time, rec.open_until,
                    rec.labels[pre.TARGET], row, [fill_pos[n] for n in filled if n in fill_pos])
     arr = chunks.finish()
     feats = arr["features"]
     stats["rows"] = int(len(feats))
+    stats["code_unavailable_changes"] = sorted(code_unavailable_changes)   # 外したレコードの Change（qtbase の数件だけの見込み）
     stats["positives"] = int(np.sum(arr["label"] == 1.0))
     stats["filled_counts"] = {n: int(arr["filled"][:, k].sum()) for k, n in enumerate(C.FILLABLE_NAMES)}
     # 代わりの値も出せなかった −1（起きないはず）。符号のある特徴量は除く
@@ -124,6 +139,9 @@ def build_arrays(changes: list[dict], project: str, pool_start: datetime, cycle_
                                  if n not in C.SIGNED_FEATURES and np.any(feats[:, feat_pos[n]] == -1.0)}
     if stats["no_revision_records"] or stats["minus_one_counts"]:
         logger.warning(f"[{project}] 版のないレコード {stats['no_revision_records']} 件、−1 の残り {stats['minus_one_counts']}")
+    if stats["code_unavailable_records"]:
+        logger.info(f"[{project}] 版の中身が取れないので外したレコード {stats['code_unavailable_records']} 件"
+                    f"（Change {stats['code_unavailable_changes']}）")
     return arr, stats
 
 
@@ -233,9 +251,10 @@ def build_project(project: str, period: str = C.PERIOD_PRETRAIN, root: Path = C.
     else:
         pool_start = datetime.fromisoformat(rng["start"])
     cycle_end = datetime.fromisoformat(rng["end"])
-    logger.info(f"[{project}] {period} の表を作る：{pool_start} 〜 {cycle_end}")
+    code_index = CodeFeatureIndex.load(project)   # 版ごとの表が 100 分そろっていない・error があれば止める（§2.2）
+    logger.info(f"[{project}] {period} の表を作る：{pool_start} 〜 {cycle_end}（コードの特徴量の版 {len(code_index)}）")
     arr, stats = build_arrays(changes, project, pool_start, cycle_end, detector, all_prs, rel_df,
-                              ticket.load_main_branches(project))
+                              ticket.load_main_branches(project), code_index=code_index)
     path = save_table(arr, path.parent, period)
     meta = build_meta(project, period, rng, pool_start, cycle_end, observation_end, stats, time.perf_counter() - t0, fp)
     with open(meta_path, "w", encoding="utf-8") as fh:

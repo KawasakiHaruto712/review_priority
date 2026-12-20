@@ -34,6 +34,7 @@
   - **2026-10-18 改めた**：モデルに入れる特徴量は、相関で残したものの一覧 `features/feature_set.py` の `MODEL_FEATURES`（§12.5）。
     値は `feature_table` の表から読む（事前学習は事前学習の表。`feature_table/design.md` §2.6・§2.9）。
     `feature_builder.FEATURE_NAMES` は既存の 15 個の計算の並びとして残し、モデルの入力の並びには使わない。
+  - **2026-12-16 改めた**：モデルに入れる特徴量は**リポジトリごとの一覧**（`model_features(project)`）。6 件共通の `MODEL_FEATURES` は消す（§16）。
   - **事前学習の集合は表から作る**（`build_records` で全レコードをオブジェクトのリストにしない）。特徴量が 15 個から増えると、qtbase の約 337 万件で
     メモリ 16 GB を超えるおそれがあるため。集合の特徴量は numpy の配列のまま持ち、`Scaler.fit` も配列から出す。集合は今の作りと完全に一致させる。
 - 目的変数（事前学習の教師）：`reviewed_within_delta`、Δ=1 日（label ロジックも本ディレクトリに持つ）。
@@ -149,6 +150,7 @@ list_seeds(project, cutoff) -> [seed, ...]      # 保存済み seed の列挙
 - **2026-10-18 追記**：`config.json` の `feature_names` は `MODEL_FEATURES`。`load_pretrained` は、保存した `feature_names` が今の `MODEL_FEATURES` と
   （並びも含めて）違えば**止めて知らせる**（旧版の 15 個のエンコーダなどを、黙って違う並びの入力で使わないため。本人判断）。
   止めるときは、事前学習を作り直すコマンドを示す。
+  **2026-12-16 改めた**：比べる相手は、そのリポジトリの一覧 `model_features(project)`。エンコーダは `config.json` の `feature_dim` で作る（§16.2）。
 - **2026-10-20 追記：重みの点検（本人判断）**：`load_pretrained` は、エンコーダ・汎用ヘッドの重みと Scaler の平均・標準偏差に NaN・無限大があれば止める
   （qtbase の seed0〜2 の NaN の重みを、下流がエラーなく読めてしまったため。§4）。止めるときは、どの seed のどの重みかと、作り直すコマンドを示す。
 - **2026-10-20 追記：埋め込み（`embed_sets`）は 4 日ずつに分け、かたまりごとに GPU のキャッシュを空にする（本人判断）**。
@@ -486,6 +488,8 @@ nova で版が 2 つ以上ある Change 29,144 件
   落ちた 12 個：既存の `files_changed`・`elapsed_time`・`past_report_count`、新しい `change_entropy`・`avg_days_to_merge`・`changes_created_total`・
   `file_developer_count`・`prior_message_count`・`review_comment_count`・`bot_event_count`・`ci_run_count`・`ci_fail_ratio`。
   本流か否か（`is_main_branch`）・作成の時刻（`created_hour_utc`）は残った。
+- **2026-12-16 追記**：特徴量の選び直し（候補 79 個・リポジトリごと。`feature_table/design.md` §3.5）により、
+  一覧はリポジトリごと（`MODEL_FEATURES_BY_PROJECT`）に置き換え、上の 55 個の一覧は消す（§16）。
 
 ### 12.6 限界として書くもの（処理は変えない）
 - **go の Gerrit Bot**：GitHub の Pull Request を写すアカウントが Change の owner になる（go の 2023〜2025 年の 13.7%）。作者ごとの特徴量がこの 1 アカウントにまとまる。
@@ -748,7 +752,7 @@ CI の結果を使うのは wikimedia_mediawiki_core・typo3_cms・go の 3 件�
 | | 場面 | 決まり | 根拠 |
 |---|---|---|---|
 | ① | 平均・最大の分母 | Lizard で読めないファイル（言語が分からない・削除した）は**分母に入れない**。~~QML のファイルは 0（分母に入る）（12/04）~~（12/08 改めた） | Li 2024 の著者のコード（値の出ない行を落とす） |
-| ② | 読めるファイルが 0 個の版 | 平均・最大は **0**。変更前との差も 0（足すものが無い空の和）。メソッド 3 個は数の 0、塊は値が出る。**コードの無い Change は外さない** | 自分の決まり。論文には「外すと Change の 9〜28% が消える（2022〜2024、リポジトリごと）」と理由を書く |
+| ② | 読めるファイルが 0 個の版 | 平均・最大は **0**。変更前との差も 0（足すものが無い空の和）。メソッド 3 個は数の 0、塊は値が出る。**コードの無い Change は外さない** | 自分の決まり。論文には「外すと Change の 9〜28% が消える（2022〜2024、リポジトリごと）」と理由を書く。**平均・最大の 0 は、0 個の平均・最大という値の決まらない場面に入れた値で、代わりの値と同じ。なので選び直しで、平均・最大の 4 個は 6 件とも外す（2026-12-17 本人決定。`feature_table/design.md` §3.5 の 2）**。差・メソッド・塊の 0 は正しい値なので残る |
 | ③ | 変更前との差のまとめ方 | ファイルごとの差の**合計・符号つき**（絶対値ではない）。Lizard で読めないファイルは足さない | Trautsch 2020・2023、Gierlappen 1.0.0 `util/smartshark_connector.py` 268〜324 行（変更前・今の値の既定は 0、delta＝今 − 変更前）。変更単位で絶対値を使った論文は見つからなかった（12/08 調査） |
 | ④ | メソッド 3 個の重なり | **重ならないように数える**。中身の変更は両方の版にあるものだけ。名前・引数を変えたメソッドは削除＋追加 | Bludau 2022 の公開データ（重ならない向き）・ChangeDistiller のコード（ClassDistiller.java 217〜229 行）。PyDriller の `changed_methods` は追加・削除も含むので、そのままは使わない |
 | ⑤ | 塊の細部 | **git の既定**：前後 3 行の文脈・バイナリは `@@` が出ないので 0・名前の変更を見つける（似ている 50%。`git diff-tree` は既定で見つけないので `-M` を明示）・空白は無視しない | Fan 2018 の本文（git の hunk）。git 2.56.0 の説明書と手元の試しで既定を確認 |
@@ -1014,3 +1018,63 @@ CI の結果を使うのは wikimedia_mediawiki_core・typo3_cms・go の 3 件�
 - 重みあり版の寄与度分析（IG）。重みなし版を F1 で出し直すこと。2 つの版の比較。F1 の期待値の厳密な最大化（Dembczyński ら 2011）。
   （2026-10-22 追記。本人判断）IG も重みあり版で行う予定は変わらない。**版の切り替え（読み先・出力先）は今回の実装で入れておく**（`concept_drift_cause/design.md`）。
   回すのは計算する範囲（版・行・評価日を間引くか）が決まってから。
+
+---
+## 16. リポジトリごとの特徴量（2026-12-16 追加。本人判断）
+特徴量の選び直し（`feature_table/design.md` §3.5）で、モデルに入れる特徴量はリポジトリごとに違う一覧になった。
+本節は、その一覧をエンコーダと下流の分析に通す決まりを書く。§2・§6・§12.5 の「6 件共通の `MODEL_FEATURES`」の記述は、本節で置き換える。
+
+### 16.1 特徴量の一覧（本人判断）
+- `features/feature_set.py` に、リポジトリごとの一覧 `MODEL_FEATURES_BY_PROJECT`（リポジトリ名 → 特徴量の名前の並び）と、
+  一覧を引く関数 `model_features(project)` を置く。
+  - 一覧は、選び直しの結果（`feature_table/selection/selected.csv` で残ったもの）を Claude が確かめてから、**コードとして直接書く**
+    （§12.5 と同じ。CSV を実行時に読まない）。並びは表の並び（`ALL_FEATURE_NAMES` の順）。日付と、選び直しの実行の記録（`selection_meta.json` の作った時刻）をコメントに書き添える。
+  - 一覧にないリポジトリ（OpenStack など）を引いたら止める（「12/16 の選び直しの一覧がありません」）。
+- **6 件共通の `MODEL_FEATURES` は消す**（本人判断）。直し忘れた場所が古い 55 個のまま黙って動くのを防ぎ、読み込んだ時点で止まるようにするため。
+- 一覧は表の値に効かないので、表の指紋の材料に入れない（§12.5 と同じ）。
+
+### 16.2 モデル
+- `model/set_transformer.py` の、読み込んだ時点で 1 つに決まる `FEATURE_NAMES`・`FEATURE_DIM` をやめる。
+  - `SetEncoder` は作るときに特徴量の数（`feature_dim`）を受け取る。集合を詰める処理（collate）と `Scaler.identity` も、数を引数で受け取る。
+- 保存（§6）：`config.json` の `feature_names`・`feature_dim` は、そのリポジトリの一覧から書く。
+- 読み込み（`load_pretrained`）：`config.json` の `feature_dim` でエンコーダを作る。保存した `feature_names` が `model_features(project)` と（並びも含めて）
+  違えば止める（§6 の照合を、リポジトリごとの一覧と比べる形にするだけ）。止めるときは作り直すコマンドを示す。
+  - これで、55 個で作った古いエンコーダを新しい一覧で読もうとすると止まる。
+
+### 16.3 表から集合を作る部分
+- `feature_table/build/sets.py` の `day_sets_from_table` は、特徴量の一覧を**必ず受け取る**（省いたときに 6 件共通の一覧を使う既定をやめる）。
+- 呼ぶ側は `model_features(project)` か、読み込んだエンコーダの `config["feature_names"]` を渡す。
+
+### 16.4 直す下流（修論で使う 5 つ。本人判断）
+| 分析 | 直すこと |
+|---|---|
+| `lookback_window`（窓長の調査） | 集合を作るときに、そのリポジトリの一覧を渡す |
+| `concept_drift_detection`（距離×時期行列） | 同上 |
+| `concept_drift_cause`（寄与度） | IG の次元・保存する列・表・図を、読み込んだエンコーダの `config["feature_names"]` で作る（モジュールの定数 `FEATURE_NAMES` を使わない） |
+| `data_drift`（特徴量の分布） | 比べる特徴量を、そのリポジトリの一覧にする |
+| `release_best_size`（リリースごとに適した N） | 距離×時期行列の結果を読むだけなので、特徴量の一覧を使う箇所があれば同じく直す |
+
+- 寄与度の対象（計算する列）は、**手で書く形（`--targets manual`）だけを残す**（本人判断）。
+  `selection_comparison` が選んだ列を読む形（`--targets selected`）は、その分析を直さないので止める（「12/16 の選び直しに対応していない」）。
+  **どの列を書くかは、新しい精度表ができてから決める**（特徴量が変わると精度表も変わり、前に選んだ列が当てはまるとは限らないため）。
+
+### 16.5 直さない 2 つ（本人判断）
+- `feature_space_window` と `selection_comparison` は直さない。どちらも、実行の入口で
+  「12/16 の特徴量の選び直しに対応していません（design.md §16.5）」と出して**すぐ止める**。
+  - `selection_comparison` は保存済みの結果のファイルだけを読むので、止めないと新しい結果と古い結果を黙って比べてしまう。
+  - `feature_space_window` は止めなくても `load_pretrained` の照合で止まるが、止まる理由を分かりやすくするため入口でも止める。
+
+### 16.6 回し直す版（本人判断）
+- 回し直すのは**重みあり版（`posw`）だけ**。重みなし版（`base`）は回し直さない（§15.2 の封印のまま）。
+
+### 16.7 回し直す前の手順（本人がサーバで行う）
+1. 特徴量の表（事前学習・評価期間）を 79 列で作り直し、選び直しを回す（`feature_table/README.md`）。
+2. Claude が選び直しの結果を確かめ、§16.1 の一覧を書く。（1・2 とも 2026-12-18 に済み。残る数は qtbase 51・qtcreator 49・wikimedia 47・qtdeclarative 51・go 50・typo3 49。`feature_table/design.md` §3.5 の 5）
+3. **今の 55 個の結果を退避する**：次の出力先を、日付を付けた別の名前のフォルダに移す（消さない。重みなし版の結果も一緒に移す）。
+   `data/analysis/preliminary_analysis/` の下の `pretrained_encoders`・`lookback_window`・`concept_drift_detection`・`concept_drift_cause`・
+   `data_drift`・`release_best_size`・`feature_space_window`・`selection_comparison`。
+4. **`MAX_SET_SIZE` を上限なし（None）のままにするかを、本人に確かめる**（§3。10/19 の事前学習で 512 件を超える日がある：qtbase は中央値 724・最大 2,073、ほかは最大 909 以下）。
+5. 重みあり版で、事前学習 → 窓長の調査 → 距離×時期行列 → 特徴量の分布・寄与度の順に回す（§15.7 と同じ順）。
+
+### 16.8 論文に書くこと
+- モデルに入れる特徴量はリポジトリごとに違う（数と顔ぶれ）。エンコーダはリポジトリごとに作るので、比べるのはリポジトリの中だけで、リポジトリの間で特徴量をそろえる必要はない。

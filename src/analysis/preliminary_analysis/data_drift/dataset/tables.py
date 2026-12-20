@@ -22,17 +22,19 @@ def merge_day_sets(pretrain: dict, evaluation: dict) -> dict:
     return dict(sorted(out.items()))
 
 
-def load_day_sets(project: str, rel_df: pd.DataFrame, keep: set | None = None) -> tuple[dict, set]:
+def load_day_sets(project: str, rel_df: pd.DataFrame, features: list[str],
+                  keep: set | None = None) -> tuple[dict, set]:
     """(日の集合 {日付 -> TSet}, 事前学習の表にある日付の集合) を返す。keep を渡すと、その日だけを残す。
 
     表は ensure_table で読む（なければ作る・指紋が違えば警告して続ける）。
+    features：集合に入れる特徴量（そのリポジトリの一覧。2026-12-16。pretrained_encoders/design.md §16.4）。
     """
     from src.analysis.preliminary_analysis.feature_table.build import ensure_table
     from src.analysis.preliminary_analysis.feature_table.build.sets import day_sets_from_table
 
     def _sets(period: str) -> dict:
         tab = ensure_table(project, period, rel_df=rel_df)
-        out = {s.t.date(): s for s in day_sets_from_table(tab, max_set_size=pre.MAX_SET_SIZE)}
+        out = {s.t.date(): s for s in day_sets_from_table(tab, features=features, max_set_size=pre.MAX_SET_SIZE)}
         del tab
         return out
 

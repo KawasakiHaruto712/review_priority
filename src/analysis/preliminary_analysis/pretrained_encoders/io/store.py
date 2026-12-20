@@ -13,7 +13,7 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from src.analysis.preliminary_analysis.pretrained_encoders.features.feature_set import MODEL_FEATURES
+from src.analysis.preliminary_analysis.pretrained_encoders.features.feature_set import model_features
 from src.analysis.preliminary_analysis.pretrained_encoders.model import set_transformer as st
 from src.analysis.preliminary_analysis.pretrained_encoders.utils import constants, variant
 
@@ -28,9 +28,10 @@ def _seed_dir(project: str, cutoff: str, seed_idx: int) -> Path:
 
 
 def _base_config(project: str, cutoff: str, seed_idx: int) -> dict:
+    names = model_features(project)   # そのリポジトリの一覧（§16.2。2026-12-16）
     return {
         "project": project, "cutoff": cutoff, "seed": seed_idx,
-        "feature_names": list(MODEL_FEATURES), "feature_dim": len(MODEL_FEATURES),   # モデルの入力の並び（§6・§12.5）
+        "feature_names": names, "feature_dim": len(names),   # モデルの入力の並び（§6・§16.2）
         "d_model": constants.D_MODEL, "n_layers": constants.N_LAYERS, "n_heads": constants.N_HEADS,
         "ffn_dim": constants.FFN_DIM, "dropout": constants.DROPOUT, "max_set_size": constants.MAX_SET_SIZE,
         "head_type": constants.HEAD_TYPE, "head_hidden": constants.HEAD_HIDDEN,
@@ -46,13 +47,16 @@ def save_pretrained(project: str, cutoff: str, seed_idx: int, encoder, general_h
                     extra_config: dict | None = None) -> Path:
     """1 seed 分（encoder＋汎用ヘッド＋scaler＋config）を保存し、保存先を返す。"""
     d = _seed_dir(project, cutoff, seed_idx)
+    config = _base_config(project, cutoff, seed_idx)
+    if encoder.feature_dim != config["feature_dim"] or scaler.feature_dim != config["feature_dim"]:
+        raise ValueError(f"[{project}] エンコーダ（{encoder.feature_dim}）・Scaler（{scaler.feature_dim}）の特徴量の数が、"
+                         f"一覧（{config['feature_dim']}）と違います")
     d.mkdir(parents=True, exist_ok=True)
     torch.save(encoder.state_dict(), d / "encoder.pt")
     torch.save(general_head.state_dict(), d / "general_head.pt")
     with open(d / "scaler.json", "w", encoding="utf-8") as f:
         json.dump({"mean": np.asarray(scaler.mean).tolist(),
                    "std": np.asarray(scaler.std).tolist()}, f, ensure_ascii=False, indent=2)
-    config = _base_config(project, cutoff, seed_idx)
     config.update(extra_config or {})
     with open(d / "config.json", "w", encoding="utf-8") as f:
         json.dump(config, f, ensure_ascii=False, indent=2)
@@ -60,17 +64,19 @@ def save_pretrained(project: str, cutoff: str, seed_idx: int, encoder, general_h
 
 
 class FeatureMismatchError(RuntimeError):
-    """保存したエンコーダの特徴量の並びが、今の MODEL_FEATURES と違う（design.md §6）。"""
+    """保存したエンコーダの特徴量の並びが、今のそのリポジトリの一覧と違う（design.md §6・§16.2）。"""
 
 
 def check_feature_names(config: dict, project: str, cutoff: str) -> None:
-    """保存した config の feature_names が今の MODEL_FEATURES と（並びも含めて）違えば止める（design.md §6。2026-10-18）。"""
+    """保存した config の feature_names が、今のそのリポジトリの一覧 model_features(project) と（並びも含めて）違えば止める
+    （design.md §6。2026-10-18。2026-12-16 にリポジトリごとの一覧と比べる形に改めた。§16.2）。"""
     saved = list(config.get("feature_names") or [])
-    if saved != list(MODEL_FEATURES):
-        only_saved = [n for n in saved if n not in MODEL_FEATURES]
-        only_now = [n for n in MODEL_FEATURES if n not in saved]
+    now = model_features(project)
+    if saved != now:
+        only_saved = [n for n in saved if n not in now]
+        only_now = [n for n in now if n not in saved]
         raise FeatureMismatchError(
-            f"[{project} cutoff={cutoff}] 保存したエンコーダの特徴量（{len(saved)} 個）が今の MODEL_FEATURES（{len(MODEL_FEATURES)} 個）と違います"
+            f"[{project} cutoff={cutoff}] 保存したエンコーダの特徴量（{len(saved)} 個）が今の一覧（{len(now)} 個）と違います"
             f"（保存にだけある: {only_saved}、今にだけある: {only_now}{'、並びが違う' if not only_saved and not only_now else ''}）。"
             f"事前学習を作り直してください：python3 -m src.analysis.preliminary_analysis.pretrained_encoders.build_encoders "
             f"--project {project}（古いエンコーダは別の場所へ退避してから）")
@@ -122,7 +128,7 @@ def load_pretrained(project: str, cutoff: str, seed_idx: int, device=None):
     device = st.resolve_device() if device is None else device
 
     encoder = st.SetEncoder(config["d_model"], config["n_layers"], config["n_heads"],
-                            config["ffn_dim"], config["dropout"]).to(device)
+                            config["ffn_dim"], config["dropout"], feature_dim=int(config["feature_dim"])).to(device)
     encoder.load_state_dict(torch.load(d / "encoder.pt", map_location=device))
     encoder.eval()
     for p in encoder.parameters():

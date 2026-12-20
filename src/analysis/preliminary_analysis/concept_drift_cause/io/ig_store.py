@@ -20,13 +20,18 @@ from pathlib import Path
 import pandas as pd
 
 from src.analysis.preliminary_analysis.concept_drift_cause.utils import constants
-from src.analysis.preliminary_analysis.pretrained_encoders.model.set_transformer import FEATURE_NAMES
 
 logger = logging.getLogger(__name__)
 
 KEY = ["day", "distance", "seed", "head", "group"]
-COLUMNS = ["run_id", "day", "position", "distance", "seed", "head", "group",
-           "n_changes"] + list(FEATURE_NAMES)
+# 特徴量の列の前に並ぶ列。特徴量の列はリポジトリごとに違うので固定しない（そのリポジトリのエンコーダの並び。
+# pretrained_encoders/design.md §16.4。2026-12-16）。保存した表の特徴量の列は feature_columns で取る
+META_COLUMNS = ["run_id", "day", "position", "distance", "seed", "head", "group", "n_changes"]
+
+
+def feature_columns(df: pd.DataFrame) -> list[str]:
+    """ig_daily の表の特徴量の列（META_COLUMNS 以外の列。保存した並びのまま）。"""
+    return [c for c in df.columns if c not in META_COLUMNS]
 # 実行条件のうち、混ぜると結果が比較できなくなるもの（食い違ったら警告する）
 # 2026-10-23：負例の標本の条件も足す（標本と全件の行が混ざると比べられないため。design.md §11.7）
 _CRITICAL = ["ig_steps", "baseline", "target_output", "select_metric", "neg_sample"]
@@ -70,7 +75,7 @@ def load_daily(out_dir: Path) -> pd.DataFrame:
     """保存済み ig_daily を読む。無ければ空の DataFrame。"""
     path = daily_path(out_dir)
     if not path.exists():
-        return pd.DataFrame(columns=COLUMNS)
+        return pd.DataFrame(columns=META_COLUMNS)
     return pd.read_csv(path, compression="gzip")
 
 
@@ -83,6 +88,9 @@ def write_daily(rows: list[dict], out_dir: Path, run_id: str, conditions: dict) 
     new = pd.DataFrame(rows)
     old = load_daily(out_dir)
     if not old.empty:
+        if feature_columns(old) != feature_columns(new):   # 特徴量の違う結果を 1 つの表に混ぜない（§16.4。2026-12-16）
+            raise ValueError(f"保存済みの ig_daily と特徴量の列が違います（{len(feature_columns(old))} 個 → "
+                             f"{len(feature_columns(new))} 個）。古い結果を退避してから回してください：{daily_path(out_dir)}")
         _warn_if_conditions_differ(out_dir, conditions)
         merged = pd.concat([old, new], ignore_index=True)
         merged = merged.drop_duplicates(subset=KEY, keep="last")  # 後勝ち＝新しい実行

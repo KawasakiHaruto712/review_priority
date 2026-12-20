@@ -23,7 +23,14 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(
 logger = logging.getLogger(__name__)
 
 
+UNSUPPORTED_MESSAGE = ("selection_comparison は 12/16 の特徴量の選び直し（リポジトリごとの特徴量）に対応していません"
+                       "（直さないと決めた分析。保存済みの結果だけを読むので、止めないと新しい結果と古い結果を黙って比べてしまう。"
+                       "pretrained_encoders/design.md §16.5）。")
+
+
 def main(mode: str) -> None:
+    # 2026-12-16（pretrained_encoders/design.md §16.5）：選び直しに合わせて直さないので、入口ですぐ止める
+    sys.exit(UNSUPPORTED_MESSAGE)
     out = constants.OUTPUT_ROOT
     if mode in ("accuracy", "all"):
         variant.warn_if_exists(out / "accuracy_by_release.csv", "精度の比較")

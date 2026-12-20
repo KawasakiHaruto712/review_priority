@@ -1,6 +1,7 @@
 """表の指紋（design.md §2.5）と、表の期間（§2.1）。
 
-指紋は値に効くものだけから作る SHA-256：特徴量・レコード・ラベルを計算するソースファイルの中身、値に効く定数と表の期間、入力のデータの要約。
+指紋は値に効くものだけから作る SHA-256：特徴量・レコード・ラベルを計算するソースファイルの中身、値に効く定数と表の期間、入力のデータの要約
+（2026-12-16 から、コードの特徴量の版ごとの表の中身も入力に入れる）。
 コードのコミットは記録だけにし、指紋には入れない（設計書を直しただけのコミットで「違う」にならないように）。
 """
 from __future__ import annotations
@@ -122,8 +123,31 @@ def fingerprint_parts(project: str, rng: dict, root: Path = REPO_ROOT) -> dict:
         "inputs": {"changes": changes_summary(project),
                    "major_releases_summary_sha256": _sha256_file(DEFAULT_RELEASES_SUMMARY_CSV),
                    "bot_accounts_sha256": _sha256_file(BOT_ACCOUNTS_CSV),
-                   "main_branches_sha256": _sha256_file(_main_branches_csv())},
+                   "main_branches_sha256": _sha256_file(_main_branches_csv()),
+                   "code_features_sha256": code_features_sha256(project)},     # 2026-12-16 追加（§2.2）
     }
+
+
+def code_features_sha256(project: str, root: Path | None = None) -> str | None:
+    """コードの特徴量の版ごとの表（100 分）の中身の SHA-256。1 分でも無ければ None（表を作るときに CodeFeatureIndex が止める）。
+
+    gzip の頭には書いた時刻が入るので、ファイルのバイトではなく、ほどいた中身で比べる（同じ値で計算し直しても違いにしない）。
+    """
+    import gzip
+    from src.analysis.preliminary_analysis.pretrained_encoders.features.code import constants as code_c
+    from src.analysis.preliminary_analysis.pretrained_encoders.features.code.build import shard_path
+
+    out_dir = Path(code_c.OUTPUT_ROOT if root is None else root) / project
+    paths = [shard_path(out_dir, s) for s in range(code_c.SHARDS)]
+    if not all(p.exists() for p in paths):
+        return None
+    h = hashlib.sha256()
+    for p in paths:
+        h.update(p.name.encode("utf-8"))
+        with gzip.open(p, "rb") as fh:
+            for block in iter(lambda: fh.read(1 << 20), b""):
+                h.update(block)
+    return h.hexdigest()
 
 
 def _main_branches_csv() -> Path:
