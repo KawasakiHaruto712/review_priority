@@ -9,9 +9,9 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from src.analysis.preliminary_analysis.pretrained_encoders.features.extra import repo_rules
-from src.analysis.preliminary_analysis.pretrained_encoders.features.extra.common import ChangeFacts
-from src.analysis.preliminary_analysis.pretrained_encoders.features.extra.ticket import _MENTION_RE
+from src.features.extra import repo_rules
+from src.features.extra.common import ChangeFacts
+from src.features.extra.ticket import _MENTION_RE
 
 MISSING = -1.0   # 版がないなど、代わりの値も出せないとき（レコードでは起きない。§12.4・§13.2）
 MISSING_RATE = 0.5   # 割合の代わりの値（§13.2）

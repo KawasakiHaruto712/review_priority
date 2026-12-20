@@ -15,12 +15,13 @@ from datetime import datetime, timedelta
 import numpy as np
 import pandas as pd
 
-from src.analysis.background_problem.common.data_loader import _drop_release_anomalies
-from src.analysis.preliminary_analysis.lookback_window.evaluation import metrics as M
-from src.analysis.preliminary_analysis.lookback_window.utils import constants
-from src.analysis.preliminary_analysis.pretrained_encoders.dataset import record_builder, set_builder
-from src.analysis.preliminary_analysis.pretrained_encoders.model import set_transformer as st
-from src.analysis.preliminary_analysis.pretrained_encoders.utils import constants as pre
+from src.common.data_loader import _drop_release_anomalies
+from analysis.preliminary.lookback_window import metrics as M
+from analysis.preliminary.lookback_window import constants
+from src.features import record_builder
+from src.model import set_builder
+from src.model import set_transformer as st
+from src.common import settings as pre
 
 logger = logging.getLogger(__name__)
 
@@ -46,7 +47,7 @@ def build_day_sets(table: dict, span_start: datetime, ce_R: datetime, features: 
     feature_table/design.md §2.9。build_records(span_start, ce_R) → build_sets と同じ集合になる）。
     特徴量は features（読み込んだエンコーダの並び＝そのリポジトリの一覧。2026-12-16。pretrained_encoders/design.md §16.4）。
     """
-    from src.analysis.preliminary_analysis.feature_table.build.sets import day_sets_from_table
+    from src.features.sets import day_sets_from_table
 
     sets = day_sets_from_table(table, span_start, ce_R, features=features, max_set_size=pre.MAX_SET_SIZE)
     return {s.t.date(): s for s in sets}

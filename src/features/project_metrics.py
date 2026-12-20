@@ -5,7 +5,7 @@ from typing import Dict, Any
 import json
 import os
 import re
-from src.config.path import DEFAULT_DATA_DIR
+from src.common.path import DEFAULT_DATA_DIR
 
 logger = logging.getLogger(__name__)
 

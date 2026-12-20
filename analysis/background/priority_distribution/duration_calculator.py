@@ -14,11 +14,11 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Callable, Optional
 
-from src.analysis.background_problem.priority_distribution.utils.data_loader import (
+from analysis.background.priority_distribution.human_comments import (
     human_comment_times,
 )
-from src.analysis.background_problem.priority_distribution.utils.time_utils import parse_dt
-from src.utils.bot_detection import BotDetector
+from src.common.time_utils import parse_dt
+from src.common.bot_detection import BotDetector
 
 # Change が「判断済み」とみなすステータス（§2.3）
 DECISION_STATUSES = {"MERGED", "ABANDONED"}

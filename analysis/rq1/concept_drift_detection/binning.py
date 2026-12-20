@@ -19,7 +19,7 @@ from datetime import datetime, timedelta
 
 import pandas as pd
 
-from src.analysis.background_problem.common.data_loader import _drop_release_anomalies
+from src.common.data_loader import _drop_release_anomalies
 
 
 def _midnight(dt: datetime) -> datetime:

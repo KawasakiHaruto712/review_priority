@@ -1,7 +1,7 @@
 """リリースごとに適した日数 N（release_best_size/design.md）。ほかの分析の出力ファイルを読むだけ。
 
 実行:
-    python3 -m src.analysis.preliminary_analysis.release_best_size.main --variant posw
+    python3 -m analysis.rq2.release_best_size.main --variant posw
     読む → 日ごとの値（5 seed の中央値）→ マス（リポジトリ × 版 × 評価時期）× N の平均 → 最良の N → 出力
 """
 from __future__ import annotations
@@ -12,10 +12,10 @@ import sys
 
 import pandas as pd
 
-from src.analysis.preliminary_analysis.pretrained_encoders.utils import variant
-from src.analysis.preliminary_analysis.release_best_size.compute import best, summary
-from src.analysis.preliminary_analysis.release_best_size.io import readers, writers
-from src.analysis.preliminary_analysis.release_best_size.utils import constants
+from src.model import variant
+from analysis.rq2.release_best_size import best, summary
+from analysis.rq2.release_best_size import readers, writers
+from analysis.rq2.release_best_size import constants
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s", stream=sys.stdout)
 logger = logging.getLogger(__name__)

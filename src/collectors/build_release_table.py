@@ -20,15 +20,15 @@ import time
 
 from src.collectors import main_branch_collector, release_tags_collector
 from src.collectors.major_release_storage import MajorReleaseStorage
-from src.config.path import DEFAULT_DATA_DIR
-from src.utils.constants import RELEASE_TAG_TARGETS
+from src.common.path import RAW_DIR
+from src.common.collect_targets import RELEASE_TAG_TARGETS
 
 logger = logging.getLogger(__name__)
 
 
 def build() -> None:
     logger.info("===== リリースの区切りの表を作り直します =====")
-    MajorReleaseStorage(data_dir=DEFAULT_DATA_DIR / "openstack_collected").save()
+    MajorReleaseStorage(data_dir=RAW_DIR / "collected").save()
     release_tags_collector.collect(list(RELEASE_TAG_TARGETS))
     # 本流の表（今の本流は Gerrit の HEAD、昔の本流は登録表から。2026-10-15 追加）。区切りの表と同じ対象
     logger.info("===== 本流の表を作り直します =====")

@@ -10,7 +10,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from src.analysis.preliminary_analysis.data_drift.utils import constants
+from analysis.discussion.data_drift import constants
 
 KEYS = ["row", "position", "feature", "group"]
 

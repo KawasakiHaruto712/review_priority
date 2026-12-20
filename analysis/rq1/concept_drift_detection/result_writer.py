@@ -10,7 +10,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from src.analysis.preliminary_analysis.concept_drift_detection.evaluation.drift_matrix import MatrixResult
+from analysis.rq1.concept_drift_detection.drift_matrix import MatrixResult
 
 
 def _value_df(value: np.ndarray) -> pd.DataFrame:

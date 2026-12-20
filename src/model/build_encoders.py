@@ -8,9 +8,9 @@
   3. N 個（seed 違い）のエンコーダ＋汎用ヘッドを事前学習して保存
 
 実行（2026-10-22：--variant が必須になった。posw ＝ 重みあり版、base ＝ 重みなし版。design.md §15.2）:
-    python -m src.analysis.preliminary_analysis.pretrained_encoders.build_encoders --variant posw                    # PROJECTS の 6 件、各 N_REPEATS 個
-    python -m src.analysis.preliminary_analysis.pretrained_encoders.build_encoders --variant posw --project qtbase   # 対象プロジェクト指定
-    python -m src.analysis.preliminary_analysis.pretrained_encoders.build_encoders --variant posw --gpu-share 1.0     # GPU を全部使って並べる（サーバ）
+    python -m src.model.build_encoders --variant posw                    # PROJECTS の 6 件、各 N_REPEATS 個
+    python -m src.model.build_encoders --variant posw --project qtbase   # 対象プロジェクト指定
+    python -m src.model.build_encoders --variant posw --gpu-share 1.0     # GPU を全部使って並べる（サーバ）
 """
 from __future__ import annotations
 
@@ -21,12 +21,13 @@ import sys
 
 import pandas as pd
 
-from src.analysis.background_problem.common.data_loader import load_release_dates
-from src.analysis.preliminary_analysis.pretrained_encoders.dataset import set_builder
-from src.analysis.preliminary_analysis.pretrained_encoders.features.feature_set import model_features
-from src.analysis.preliminary_analysis.pretrained_encoders.io import store
-from src.analysis.preliminary_analysis.pretrained_encoders.model import set_transformer as st
-from src.analysis.preliminary_analysis.pretrained_encoders.utils import constants, parallel, variant
+from src.common.data_loader import load_release_dates
+from src.model import set_builder
+from src.features.feature_set import model_features
+from src.model import store
+from src.model import set_transformer as st
+from src.common import settings as constants, parallel
+from src.model import variant
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s",
                     stream=sys.stdout)
@@ -73,8 +74,8 @@ def build_and_save(project: str, n: int | None = None, seed_indices=None) -> lis
 
     # 2. pretraining 集合：feature_table の事前学習の表から作る（2026-10-18 改めた。design.md §2・feature_table/design.md §2.6・§2.9）。
     #    表がなければ作り、作った条件の指紋が違えば止める。build_records で全レコードをオブジェクトにしない（メモリのため）
-    from src.analysis.preliminary_analysis.feature_table.build import ensure_table
-    from src.analysis.preliminary_analysis.feature_table.build.sets import day_sets_from_table
+    from src.features.table import ensure_table
+    from src.features.sets import day_sets_from_table
 
     features = model_features(project)   # そのリポジトリの一覧（なければ止める。design.md §16.1）
     tab = ensure_table(project, "pretrain", rel_df=rel_df)
@@ -132,7 +133,7 @@ def main() -> None:
     w, frac = parallel.decide(len(projects), use_gpu=True, gpu_share=args.gpu_share, workers=args.workers)
     if w > 1:                   # リポジトリごとに別々のプロセスで並べる（§15.6）。子は --project 1 件・--workers 1 で同じ入口を呼ぶ
         child = ["--variant", v] + (["--n", str(args.n)] if args.n else [])
-        bad = parallel.run_children("src.analysis.preliminary_analysis.pretrained_encoders.build_encoders", projects,
+        bad = parallel.run_children("src.model.build_encoders", projects,
                                     child, w, frac, variant.log_name("pretrained_encoders", v))
         sys.exit(1 if bad else 0)
     if frac is not None and not os.environ.get("RP_CUDA_MEMORY_FRACTION"):

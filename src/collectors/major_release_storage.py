@@ -31,14 +31,14 @@ import pandas as pd
 import yaml
 
 try:
-    from ..config import path as app_path
-    from ..utils import constants
+    from ..common import path as app_path
+    from ..common import collect_targets as constants
 except ImportError:
     ROOT_DIR = Path(__file__).resolve().parents[2]
     if str(ROOT_DIR) not in sys.path:
         sys.path.append(str(ROOT_DIR))
-    from src.config import path as app_path
-    from src.utils import constants
+    from src.common import path as app_path
+    from src.common import collect_targets as constants
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s",
                     stream=sys.stdout)
@@ -150,7 +150,7 @@ class MajorReleaseStorage:
 
 if __name__ == "__main__":
     logging.info("===== メジャーリリース抽出を開始します =====")
-    data_dir = app_path.DEFAULT_DATA_DIR / "openstack_collected"
+    data_dir = app_path.RAW_DIR / "collected"
     try:
         MajorReleaseStorage(data_dir=data_dir).save()
     except Exception as e:

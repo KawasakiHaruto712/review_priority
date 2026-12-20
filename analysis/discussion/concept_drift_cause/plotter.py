@@ -20,8 +20,8 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
-from src.analysis.preliminary_analysis.concept_drift_cause.utils import constants
-from src.analysis.preliminary_analysis.lookback_window.visualization._fonts import configure_japanese_font
+from analysis.discussion.concept_drift_cause import constants
+from src.common.fonts import configure_japanese_font
 
 logger = logging.getLogger(__name__)
 

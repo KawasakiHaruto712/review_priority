@@ -10,7 +10,7 @@ import logging
 
 import pandas as pd
 
-from src.analysis.preliminary_analysis.pretrained_encoders.utils import constants as pre
+from src.common import settings as pre
 
 logger = logging.getLogger(__name__)
 
@@ -29,8 +29,8 @@ def load_day_sets(project: str, rel_df: pd.DataFrame, features: list[str],
     表は ensure_table で読む（なければ作る・指紋が違えば警告して続ける）。
     features：集合に入れる特徴量（そのリポジトリの一覧。2026-12-16。pretrained_encoders/design.md §16.4）。
     """
-    from src.analysis.preliminary_analysis.feature_table.build import ensure_table
-    from src.analysis.preliminary_analysis.feature_table.build.sets import day_sets_from_table
+    from src.features.table import ensure_table
+    from src.features.sets import day_sets_from_table
 
     def _sets(period: str) -> dict:
         tab = ensure_table(project, period, rel_df=rel_df)

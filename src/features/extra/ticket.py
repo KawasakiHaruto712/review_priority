@@ -8,12 +8,12 @@ from datetime import datetime
 
 import pandas as pd
 
-from src.analysis.preliminary_analysis.pretrained_encoders.features.extra import repo_rules
-from src.analysis.preliminary_analysis.pretrained_encoders.features.extra.common import (
+from src.features.extra import repo_rules
+from src.features.extra.common import (
     ChangeFacts, strip_trailers, word_count)
-from src.config.path import DEFAULT_DATA_DIR
+from src.common.path import RAW_DIR
 
-MAIN_BRANCHES_CSV = DEFAULT_DATA_DIR / "openstack_collected" / "main_branches.csv"
+MAIN_BRANCHES_CSV = RAW_DIR / "collected" / "main_branches.csv"
 MISSING = -1.0   # 値が出せないとき（design.md §13.2）
 
 TICKET_FEATURES = [

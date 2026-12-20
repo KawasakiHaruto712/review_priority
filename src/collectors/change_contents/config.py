@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Dict, List, Optional
 
-from src.config.path import DEFAULT_DATA_DIR
+from src.common.path import RAW_DIR
 
 
 @dataclass(frozen=True)
@@ -33,7 +33,7 @@ REPOS: Dict[str, RepoSpec] = {
 DEFAULT_REPOS: List[str] = list(REPOS)
 
 # 収集済みの JSON の場所（design.md §5。--src で変えられる）
-DEFAULT_SRC = DEFAULT_DATA_DIR / "openstack_collected"
+DEFAULT_SRC = RAW_DIR / "collected"
 
 # ---- 取得（design.md §3.3・§3.4）----
 BATCH_REFS = 1000              # 1 回の fetch で取る ref の本数
@@ -69,7 +69,7 @@ LOCK_SUFFIX = ".lock"
 
 # ---- マージの版の Auto Merge 側（design.md §9。2026-12-08 追加）----
 # 問い合わせの間隔は前の収集のコード（change_collector.py の DEFAULT_REQUEST_DELAY）と同じ 1 秒。
-# 取得先に delay があればそれ（Wikimedia は 8 秒。src/utils/constants.py の GERRIT_PROJECTS）
+# 取得先に delay があればそれ（Wikimedia は 8 秒。src/common/collect_targets.py の GERRIT_PROJECTS）
 AM_DEFAULT_DELAY_SEC = 1.0
 AM_CONNECT_TIMEOUT_SEC = 30         # 1 回の問い合わせの、つながるまでの上限
 AM_READ_TIMEOUT_SEC = 180           # 1 回の問い合わせの、答えを受け取るまでの上限（大きなファイルがあるので長め）

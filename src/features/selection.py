@@ -16,11 +16,11 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from src.analysis.preliminary_analysis.feature_table import constants as C
-from src.analysis.preliminary_analysis.feature_table.build.table import load_table
-from src.analysis.preliminary_analysis.feature_table.selection.autospearman import auto_spearman, spearman_matrix, strong_pairs, other_mean
-from src.analysis.preliminary_analysis.pretrained_encoders.features.code import constants as CODE
-from src.analysis.preliminary_analysis.pretrained_encoders.features.code.build import read_shard, shard_path
+from src.features import table_constants as C
+from src.features.table import load_table
+from src.features.autospearman import auto_spearman, spearman_matrix, strong_pairs, other_mean
+from src.features.code import constants as CODE
+from src.features.code.build import read_shard, shard_path
 
 logger = logging.getLogger(__name__)
 

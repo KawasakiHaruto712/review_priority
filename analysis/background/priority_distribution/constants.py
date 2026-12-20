@@ -5,14 +5,14 @@ priority_distribution 分析の設定値。
 原則ここだけを編集すれば済むようにしています（メトリクスの計算ロジック本体は
 metrics/duration_calculator.py に置いています）。
 """
-from src.config.path import DEFAULT_DATA_DIR
+from src.common.path import RESULTS_DIR
 
 # ── 入力 ───────────────────────────────────────────────
 # Change データ / リリース日の読み込みは common.data_loader に集約（既定パスもそちらが保持）。
-# ボットの判定は src/utils/bot_detection.py に集約（一覧は src/config/bot_accounts.csv）。
+# ボットの判定は src/common/bot_detection.py に集約（一覧は src/common/bot_accounts.csv）。
 
 # ── 出力 ───────────────────────────────────────────────
-OUTPUT_ROOT = DEFAULT_DATA_DIR / "analysis" / "background_problem" / "priority_distribution"
+OUTPUT_ROOT = RESULTS_DIR / "background" / "priority_distribution"
 
 # ── 分析対象プロジェクトと、各プロジェクトで分析するリリース ──────────
 # version は major_releases_summary.csv の version と一致させる。
@@ -37,7 +37,7 @@ OUTLIER_PERCENTILE = 99.0     # method="percentile" のとき、下位(100-p)%/�
 
 # ── 計測点 T（毎日 0 時の定点グリッド） ──────────────────────
 # 計測点 T は「Change が投稿された時刻」ではなく毎日 0 時の定点にする
-# （preliminary_analysis/concept_drift_existence と同じ方式）。MEASUREMENT_STEP_DAYS=1 なら毎日。
+# （以前の分析 concept_drift_existence と同じ方式）。MEASUREMENT_STEP_DAYS=1 なら毎日。
 MEASUREMENT_STEP_DAYS = 1
 
 # ── アクティブ集合（各計測点 T で対象にする Change の範囲） ──────────

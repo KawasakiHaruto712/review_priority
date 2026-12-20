@@ -14,15 +14,15 @@ import re
 from dataclasses import dataclass, field
 from datetime import datetime
 
-from src.analysis.background_problem.common.time_utils import parse_dt
-from src.analysis.preliminary_analysis.pretrained_encoders.features.extra import repo_rules
-from src.analysis.preliminary_analysis.pretrained_encoders.utils import review_utils
-from src.utils.bot_detection import BotDetector, is_auto_record, is_owner, votes_of
+from src.common.time_utils import parse_dt
+from src.features.extra import repo_rules
+from src.features import review_utils
+from src.common.bot_detection import BotDetector, is_auto_record, is_owner, votes_of
 
 # Gerrit の特別なファイル（ファイルの一覧から除く。design.md §13.2）
 MAGIC_FILES = {"/COMMIT_MSG", "/MERGE_LIST", "/PATCHSET_LEVEL"}
 
-# 投票の読み方は src/utils/bot_detection.py の votes_of（数字の形と、古い形式の既定の文。2026-10-16 に移した）
+# 投票の読み方は src/common/bot_detection.py の votes_of（数字の形と、古い形式の既定の文。2026-10-16 に移した）
 # 行ごとのコメントの数（メッセージの "(N comments)"・"(1 comment)"）
 _INLINE_RE = re.compile(r"\((\d+) (?:inline )?comments?\)")
 # 復活（Qt の後回しからの再開 Reopened も含める。design.md §13.5 W20）・放棄・マージの記録の 1 行目

@@ -2,12 +2,12 @@
 change_lifetime 分析の設定値。
 
 分析対象や各種パラメータを変えたいときは、原則ここだけを編集すれば済むようにしている。
-Change / リリース日の読み込みは background_problem.common を利用する。
+Change / リリース日の読み込みは src.common.data_loader を利用する。
 """
-from src.config.path import DEFAULT_DATA_DIR
+from src.common.path import RESULTS_DIR
 
 # ── 出力 ───────────────────────────────────────────────
-OUTPUT_ROOT = DEFAULT_DATA_DIR / "analysis" / "background_problem" / "change_lifetime"
+OUTPUT_ROOT = RESULTS_DIR / "background" / "change_lifetime"
 
 # ── 分析対象プロジェクトとリリース ──────────────────────────
 TARGET_PROJECTS = {

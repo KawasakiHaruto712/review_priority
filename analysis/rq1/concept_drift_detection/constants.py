@@ -6,10 +6,10 @@ design.md 参照。事前学習エンコーダ＋汎用ヘッド・データ構�
 """
 import math
 
-from src.config.path import DEFAULT_DATA_DIR
+from src.common.path import RESULTS_DIR
 
 # ── 出力 ─────────────────────────────────────────────
-OUTPUT_ROOT = DEFAULT_DATA_DIR / "analysis" / "preliminary_analysis" / "concept_drift_detection"
+OUTPUT_ROOT = RESULTS_DIR / "rq1" / "concept_drift_detection"
 
 # ── 分析対象プロジェクトとリリース（§2） ──────────────────────
 # project -> {"cutoff": 事前学習の締め（版ラベル）, "versions": 対象5版, "window_days": 学習窓長}。
@@ -89,9 +89,9 @@ WINDOW_DAYS_POSW = {"qtbase": None, "qtcreator": None, "wikimedia_mediawiki_core
 
 def selected_window_posw() -> dict:
     """窓長の調査（重みあり版）の --mode select が書いた {リポジトリ -> 窓長}（lookback_window/posw/report/selected_window.json。2026-10-22）。"""
-    from src.analysis.preliminary_analysis.lookback_window.evaluation import select_best
-    from src.analysis.preliminary_analysis.lookback_window.utils import constants as lw
-    from src.analysis.preliminary_analysis.pretrained_encoders.utils import variant
+    from analysis.preliminary.lookback_window import select_best
+    from analysis.preliminary.lookback_window import constants as lw
+    from src.model import variant
     base = getattr(lw, "BASE_OUTPUT_ROOT", lw.OUTPUT_ROOT)          # 同じプロセスで lookback_window の出力先が切り替わっていても元から辿る
     return select_best.load_selected(variant.subdir(base, "posw"))
 
@@ -99,7 +99,7 @@ def selected_window_posw() -> dict:
 def window_for(project: str, variant_name: str | None = None) -> int:
     """その project の学習窓長（日）。重みなし版は PROJECTS の window_days（無ければ WINDOW_DAYS）、
     重みあり版は WINDOW_DAYS_POSW（2026-10-22。variant_name を省くと pretrained_encoders の ENCODER_VARIANT。未記入なら止める）。"""
-    from src.analysis.preliminary_analysis.pretrained_encoders.utils import constants as pre
+    from src.common import settings as pre
     if (variant_name or pre.ENCODER_VARIANT) == "posw":
         w = WINDOW_DAYS_POSW.get(project) or selected_window_posw().get(project)   # 手で書いた値が優先（2026-10-22。design.md §15）
         if not w:
@@ -164,7 +164,7 @@ SMALL_GRID_MAX = 6                 # この大きさ以下の表は、セルに�
 
 def fraction_grid() -> bool:
     """今の版の種類で 3 × 3 を使うか（重みあり版だけ。重みなし版は今までの N_v × N_v）。"""
-    from src.analysis.preliminary_analysis.pretrained_encoders.utils import constants as pre
+    from src.common import settings as pre
     return pre.ENCODER_VARIANT == "posw"
 
 

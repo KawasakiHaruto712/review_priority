@@ -12,7 +12,7 @@ from __future__ import annotations
 import re
 from urllib.parse import urlparse
 
-from src.utils.constants import GERRIT_PROJECTS
+from src.common.collect_targets import GERRIT_PROJECTS
 
 # ── CI の結果（design.md §13.5 の表） ───────────────────────────
 # kind="qt_integration"：Qt CI Bot のメッセージの "Continuous Integration: Failed/Passed"（Cancelled は数えない）

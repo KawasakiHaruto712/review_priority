@@ -9,8 +9,8 @@ from pathlib import Path
 
 import numpy as np
 
-from src.analysis.preliminary_analysis.feature_table import constants as FT
-from src.analysis.preliminary_analysis.feature_table.build import table as ftable
+from src.features import table_constants as FT
+from src.features import table as ftable
 
 logger = logging.getLogger(__name__)
 
@@ -44,7 +44,7 @@ def load_checked(project: str, period: str, rel_df, root: Path = FT.TABLE_ROOT) 
     path, meta_path = ftable.table_paths(project, period, root)
     if not path.exists():
         raise MissingTableError(f"[{project}] {period} の表がありません：{path}"
-                                f"（python3 -m src.analysis.preliminary_analysis.feature_table.build {project} --period {period} で作ってから回す）")
+                                f"（python3 -m src.features.build_table {project} --period {period} で作ってから回す）")
     diffs = ftable.check_table(project, period, root, rel_df)
     if diffs:
         logger.warning(f"[{project}] {period} の表は今のコード・データと違う条件で作られています（違い：{', '.join(diffs)}）。止めずに続けます")

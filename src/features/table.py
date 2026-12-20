@@ -17,25 +17,26 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from src.analysis.background_problem.common.data_loader import (
+from src.common.data_loader import (
     DEFAULT_CHANGES_DIR_TEMPLATE, DEFAULT_RELEASES_SUMMARY_CSV, load_changes, load_release_dates)
-from src.analysis.preliminary_analysis.feature_table import constants as C
-from src.analysis.preliminary_analysis.feature_table.build import fingerprint
-from src.analysis.preliminary_analysis.pretrained_encoders.dataset import record_builder
-from src.analysis.preliminary_analysis.pretrained_encoders.features import feature_builder
-from src.analysis.preliminary_analysis.pretrained_encoders.features.code.constants import CODE_FEATURES
-from src.analysis.preliminary_analysis.pretrained_encoders.features.code.index import CodeFeatureIndex
-from src.analysis.preliminary_analysis.pretrained_encoders.features.extra import common, status, ticket, waiting
-from src.analysis.preliminary_analysis.pretrained_encoders.features.extra.index import CoreIndex
-from src.analysis.preliminary_analysis.pretrained_encoders.utils import constants as pre
-from src.utils.bot_detection import BOT_ACCOUNTS_CSV, BotDetector, host_of
+from src.features import table_constants as C
+from src.features import fingerprint
+from src.features import record_builder
+from src.features import feature_builder
+from src.features.code.constants import CODE_FEATURES
+from src.features.code.index import CodeFeatureIndex
+from src.features.extra import common, status, ticket, waiting
+from src.features.extra.index import CoreIndex
+from src.common import settings as pre
+from src.common.bot_detection import BOT_ACCOUNTS_CSV, BotDetector, host_of
+from src.common.path import ROOT
 
 logger = logging.getLogger(__name__)
 
 _EPOCH = datetime(1970, 1, 1)
 _US = timedelta(microseconds=1)
 _NAT = np.iinfo(np.int64).min          # datetime64 の NaT と同じ値
-_REPO_ROOT = Path(__file__).resolve().parents[5]
+_REPO_ROOT = ROOT
 
 
 def _us(dt: datetime | None) -> int:
@@ -312,7 +313,7 @@ def ensure_table(project: str, period: str = C.PERIOD_PRETRAIN, features: list[s
         rec = _record_warning(project, period, root, diffs)
         bar = "!" * 70
         logger.warning(f"\n{bar}\n[{project}] {period} の表は今のコード・データと違う条件で作られています（違い：{', '.join(diffs)}）。\n"
-                       f"止めずにこの表で続けます。作り直すなら：python3 -m src.analysis.preliminary_analysis.feature_table.build "
+                       f"止めずにこの表で続けます。作り直すなら：python3 -m src.features.build_table "
                        f"{project} --period {period} --overwrite（古い表は上書きされます）\n記録：{rec}\n{bar}")
     return load_table(project, period, features, root)
 

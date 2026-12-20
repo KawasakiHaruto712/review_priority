@@ -1,15 +1,15 @@
 """pretrained_encoders の設定値（共有基盤：事前学習エンコーダ＋汎用ヘッドの作成・保存）。
 
 design.md 参照。本ディレクトリは concept_drift_detection に依存しない自己完結の基点。
-生データ読み込み（changes / release_dates）とボットの判定（src.utils.bot_detection）、
-src.features・src.config のみ共有インフラを使う。
+生データ読み込み（changes / release_dates）とボットの判定（src.common.bot_detection）、
+src.features・src.common のみ共有インフラを使う。
 """
 import os
 
-from src.config.path import DEFAULT_DATA_DIR
+from src.common.path import MODELS_DIR
 
 # ── 出力（保存先） ────────────────────────────────────
-OUTPUT_ROOT = DEFAULT_DATA_DIR / "analysis" / "preliminary_analysis" / "pretrained_encoders"
+OUTPUT_ROOT = MODELS_DIR
 
 # ── エンコーダの版の種類（design.md §15.2。2026-10-22 追加） ────────────────
 # "base"（重みなし版）／"posw"（重みあり版）。既定は重みあり版。各分析の main が --variant を読んで utils/variant.apply で切り替える

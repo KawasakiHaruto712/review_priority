@@ -17,7 +17,7 @@ from __future__ import annotations
 import numpy as np
 import torch
 
-from src.analysis.preliminary_analysis.pretrained_encoders.model import set_transformer as st
+from src.model import set_transformer as st
 
 # 特徴量の数は入力（feats_std の列の数）から取る（リポジトリごとに違う。pretrained_encoders/design.md §16.4。2026-12-16）
 

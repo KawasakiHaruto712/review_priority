@@ -14,11 +14,12 @@ import subprocess
 import sys
 from pathlib import Path
 
-from src.analysis.preliminary_analysis.pretrained_encoders.features.code.lizard_metrics import (
+from src.common.path import ROOT
+from src.features.code.lizard_metrics import (
     FileMetrics, analyze, check_version)
 
-_REPO_ROOT = Path(__file__).resolve().parents[6]
-_MODULE = "src.analysis.preliminary_analysis.pretrained_encoders.features.code.lizard_isolated"
+_REPO_ROOT = ROOT
+_MODULE = "src.features.code.lizard_isolated"
 
 
 class IsolatedLizardError(RuntimeError):

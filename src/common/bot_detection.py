@@ -1,4 +1,4 @@
-"""ボットの判定（設計書：src/utils/bot_detection.md）。
+"""ボットの判定（設計書：docs/design/bot_detection.md）。
 
 アカウントは、次の ①〜④ のどれかに当てはまればボットとみなす（§1）。
   ① Gerrit の SERVICE_USER の印がある
@@ -14,8 +14,8 @@ import re
 from pathlib import Path
 from urllib.parse import urlparse
 
-from src.config.path import DEFAULT_CONFIG
-from src.utils.constants import GERRIT_PROJECTS
+from src.common.path import DEFAULT_CONFIG
+from src.common.collect_targets import GERRIT_PROJECTS
 
 logger = logging.getLogger(__name__)
 

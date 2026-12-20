@@ -19,8 +19,8 @@ import numpy as np
 import torch
 import torch.nn as nn
 
-from src.analysis.preliminary_analysis.pretrained_encoders.dataset.set_builder import TSet
-from src.analysis.preliminary_analysis.pretrained_encoders.utils import constants
+from src.model.set_builder import TSet
+from src.common import settings as constants
 
 # モデルの入力の並びはリポジトリごと（features/feature_set.model_features。design.md §16.2）。
 # 2026-12-16：読み込んだ時点で 1 つに決まる FEATURE_NAMES・FEATURE_DIM はやめた。入力の数は Scaler の長さか config から取る。

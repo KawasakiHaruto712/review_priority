@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from src.analysis.preliminary_analysis.lookback_window.utils import constants
+from analysis.preliminary.lookback_window import constants
 
 
 def save_ranking(df: pd.DataFrame, ndays: dict[str, int], project: str, metric: str) -> Path:

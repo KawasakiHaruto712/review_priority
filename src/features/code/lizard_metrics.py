@@ -20,7 +20,7 @@ from lizard_core.extensions import get_extensions
 from lizard_core.file_info_builder import FileInfoBuilder
 from lizard_languages import get_reader_for
 
-from src.analysis.preliminary_analysis.pretrained_encoders.features.code import constants as C
+from src.features.code import constants as C
 
 MethodKey = tuple[str, tuple[str, ...]]      # 名前＋引数（PyDriller の Method.__eq__ と同じ材料）
 
@@ -116,7 +116,7 @@ class MetricsCache:
         self.misses += 1
         data = read_blob(sha)
         if len(data) > self.isolate_bytes:
-            from src.analysis.preliminary_analysis.pretrained_encoders.features.code.lizard_isolated import analyze_isolated
+            from src.features.code.lizard_isolated import analyze_isolated
             self.isolated += 1
             got = analyze_isolated(path, data)
         else:

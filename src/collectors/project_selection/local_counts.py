@@ -15,11 +15,11 @@ from pathlib import Path
 from typing import List, Tuple
 
 from src.collectors.project_selection import parallel
-from src.config.path import DEFAULT_DATA_DIR
+from src.common.path import RAW_DIR
 
 logger = logging.getLogger(__name__)
 
-COLLECTED_DIR = DEFAULT_DATA_DIR / "openstack_collected"
+COLLECTED_DIR = RAW_DIR / "collected"
 
 
 def _load_chunk(paths: List[Path]) -> Tuple[List[str], Counter, int]:

@@ -32,7 +32,7 @@ from src.collectors.change_contents.automerge_client import (CONNECTION, NOT_FOU
                                                              DiffClient, DiffResult)
 from src.collectors.change_contents.fetcher import GB, Pacer
 from src.collectors.change_contents.ledger import Ledger, LockHeld, now_str
-from src.utils.constants import GERRIT_PROJECTS
+from src.common.collect_targets import GERRIT_PROJECTS
 
 logger = logging.getLogger(__name__)
 

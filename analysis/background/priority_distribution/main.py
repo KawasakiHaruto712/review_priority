@@ -2,7 +2,7 @@
 priority_distribution 分析のエントリポイント（オーケストレーション, §5.8）。
 
 実行:
-    python -m src.analysis.background_problem.priority_distribution.main
+    python -m analysis.background.priority_distribution.main
 
 constants.py の TARGET_PROJECTS × ENABLED_METRICS をすべて実行し、
 リリースごと / 全リリース混合 の分布（csv / json / png）を OUTPUT_ROOT に保存する。
@@ -15,30 +15,30 @@ from pathlib import Path
 
 import pandas as pd
 
-from src.analysis.background_problem.priority_distribution.io.result_writer import (
+from analysis.background.priority_distribution.result_writer import (
     write_csv,
     write_json,
 )
-from src.analysis.background_problem.priority_distribution.metrics import (
+from analysis.background.priority_distribution import (
     distribution_builder,
 )
-from src.analysis.background_problem.priority_distribution.metrics.duration_calculator import (
+from analysis.background.priority_distribution.duration_calculator import (
     compute_change_records,
     created as change_created,
     get_metric,
 )
-from src.analysis.background_problem.priority_distribution.preprocessing.outlier_filter import (
+from analysis.background.priority_distribution.outlier_filter import (
     drop_outliers,
     drop_unfinished,
 )
-from src.analysis.background_problem.priority_distribution.utils import constants
-from src.analysis.background_problem.priority_distribution.utils.data_loader import (
+from analysis.background.priority_distribution import constants
+from src.common.data_loader import (
     get_release_cycle,
     load_changes,
     load_release_dates,
 )
-from src.utils.bot_detection import BotDetector, host_of
-from src.analysis.background_problem.priority_distribution.visualization.plotter import (
+from src.common.bot_detection import BotDetector, host_of
+from analysis.background.priority_distribution.plotter import (
     plot_band,
     plot_percentiles,
 )

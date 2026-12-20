@@ -15,8 +15,8 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 import pandas as pd  # noqa: E402
 
-from src.analysis.preliminary_analysis.data_drift.stats.aggregate import summarize_rows  # noqa: E402
-from src.analysis.preliminary_analysis.data_drift.utils import constants  # noqa: E402
+from analysis.discussion.data_drift.aggregate import summarize_rows  # noqa: E402
+from analysis.discussion.data_drift import constants  # noqa: E402
 
 GROUP = "all"                                        # 折れ線は全体の群だけ（正例・負例は数値のファイルに残す）
 STYLES = {"time_distance": {"marker": "o", "color": "#4C72B0"},

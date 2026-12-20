@@ -10,9 +10,9 @@
 寄与度分析の範囲（IG_TARGETS）が決まったら、そのセルを既定にする（design.md §5）。
 
 実行（2026-10-22：run は --variant 必須。posw ＝ 重みあり版の出力は data_drift/posw/ の下。design.md §10.1）:
-    python3 -m src.analysis.preliminary_analysis.data_drift.main --variant posw
-    python3 -m src.analysis.preliminary_analysis.data_drift.main --variant posw --kind feature_distance
-    python3 -m src.analysis.preliminary_analysis.data_drift.main --mode compare          # 省略時は重みあり版
+    python3 -m analysis.discussion.data_drift.main --variant posw
+    python3 -m analysis.discussion.data_drift.main --variant posw --kind feature_distance
+    python3 -m analysis.discussion.data_drift.main --mode compare          # 省略時は重みあり版
 """
 from __future__ import annotations
 
@@ -23,16 +23,16 @@ import sys
 import numpy as np
 import pandas as pd
 
-from src.analysis.background_problem.common.data_loader import load_release_dates
-from src.analysis.preliminary_analysis.data_drift.io import writer
-from src.analysis.preliminary_analysis.data_drift.pairing import feature_distance, time_distance
-from src.analysis.preliminary_analysis.data_drift.stats.aggregate import to_cells
-from src.analysis.preliminary_analysis.data_drift.stats.runner import run_version
-from src.analysis.preliminary_analysis.data_drift.utils import constants, parallel
-from src.analysis.preliminary_analysis.data_drift.visualization import plotter
-from src.analysis.preliminary_analysis.pretrained_encoders.features.feature_set import model_features
-from src.analysis.preliminary_analysis.pretrained_encoders.utils import constants as pre
-from src.analysis.preliminary_analysis.pretrained_encoders.utils import variant
+from src.common.data_loader import load_release_dates
+from analysis.discussion.data_drift import writer
+from analysis.discussion.data_drift import feature_distance, time_distance
+from analysis.discussion.data_drift.aggregate import to_cells
+from analysis.discussion.data_drift.runner import run_version
+from analysis.discussion.data_drift import constants, parallel
+from analysis.discussion.data_drift import plotter
+from src.features.feature_set import model_features
+from src.common import settings as pre
+from src.model import variant
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s", stream=sys.stdout)
 logger = logging.getLogger(__name__)
@@ -71,8 +71,8 @@ def _auc_lookup(project: str, version: str, kind: str = time_distance.KIND):
 
 
 def run(kind: str, project: str, versions: list[str]) -> None:
-    from src.analysis.preliminary_analysis.feature_table.build import ensure_table
-    from src.analysis.preliminary_analysis.feature_table.build.sets import day_sets_from_table
+    from src.features.table import ensure_table
+    from src.features.sets import day_sets_from_table
 
     if kind == feature_distance.KIND:           # RQ2 は表のつなぎ方と部品の作り方が違う（2026-10-22）
         return _run_feature_distance(project, versions)
@@ -99,7 +99,7 @@ def run(kind: str, project: str, versions: list[str]) -> None:
 
 def _run_feature_distance(project: str, versions: list[str]) -> None:
     """RQ2（design.md §3.2）：精度表の train_days・daily_metrics から部品を作り、事前学習の表と評価期間の表をつないで比べる。"""
-    from src.analysis.preliminary_analysis.data_drift.dataset.tables import load_day_sets
+    from analysis.discussion.data_drift.tables import load_day_sets
 
     kind = feature_distance.KIND
     pairings = {}
@@ -128,8 +128,8 @@ def _run_feature_distance(project: str, versions: list[str]) -> None:
 
 def compare(project: str, versions: list[str]) -> None:
     """RQ1 と RQ2 を比べる折れ線（design.md §5。2026-10-22）。両方の cells.csv を読むだけ（計算し直さない）。"""
-    from src.analysis.preliminary_analysis.concept_drift_detection.utils import constants as det
-    from src.analysis.preliminary_analysis.data_drift.visualization import compare as cmp
+    from analysis.rq1.concept_drift_detection import constants as det
+    from analysis.discussion.data_drift import plot_compare as cmp
     from src.analysis.preliminary_analysis.feature_space_window.utils import constants as fsw
 
     plotter.configure()
@@ -214,7 +214,7 @@ def main() -> None:
     args = ap.parse_args()
     # 2026-10-22：run は --variant 必須（上書きを防ぐ）。plot・compare は省略すると重みあり版（design.md §10.1）。
     # 読み先（RQ1 の精度表・RQ2 の精度表）と出力先を、版の種類に合わせて切り替える
-    from src.analysis.preliminary_analysis.concept_drift_detection.utils import constants as det
+    from analysis.rq1.concept_drift_detection import constants as det
     from src.analysis.preliminary_analysis.feature_space_window.utils import constants as fsw
     v = variant.apply(variant.resolve(args.variant, writing=(args.mode == "run")), constants, det, fsw)
     projects = list(pre.PROJECTS) if args.project in (None, "all") else [args.project]
@@ -226,7 +226,7 @@ def main() -> None:
                 child += ["--versions", *args.versions]
             if args.cells:
                 child += ["--cells", *args.cells]
-            failed = parallel.run_children("src.analysis.preliminary_analysis.data_drift.main", projects, child, w, None,
+            failed = parallel.run_children("analysis.discussion.data_drift.main", projects, child, w, None,
                                            variant.log_name(f"data_drift_{args.kind}", v))
             sys.exit(1 if failed else 0)
     for project in projects:

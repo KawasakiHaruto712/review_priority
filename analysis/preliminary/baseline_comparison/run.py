@@ -16,10 +16,10 @@ from typing import Callable
 import numpy as np
 import pandas as pd
 
-from src.analysis.preliminary_analysis.baseline_comparison import constants as C
-from src.analysis.preliminary_analysis.baseline_comparison.data import TrainData
-from src.analysis.preliminary_analysis.lookback_window.evaluation import metrics as M
-from src.analysis.preliminary_analysis.lookback_window.utils import constants as LW
+from analysis.preliminary.baseline_comparison import constants as C
+from analysis.preliminary.baseline_comparison.data import TrainData
+from analysis.preliminary.lookback_window import metrics as M
+from analysis.preliminary.lookback_window import constants as LW
 
 logger = logging.getLogger(__name__)
 

@@ -1,7 +1,7 @@
 """コードの情報から作る特徴量の定数（design.md §13.9）。"""
 from __future__ import annotations
 
-from src.config.path import DEFAULT_DATA_DIR
+from src.common.path import RAW_DIR, TABLES_DIR
 
 # 12 個（§13.9.3 の表の順）
 HUNK_FEATURES = ["hunks_added_only", "hunks_deleted_only", "hunks_mixed"]
@@ -11,8 +11,8 @@ METHOD_FEATURES = ["methods_added", "methods_deleted", "methods_modified"]
 CODE_FEATURES: list[str] = HUNK_FEATURES + COMPLEXITY_FEATURES + NESTING_FEATURES + METHOD_FEATURES
 
 # 置き場所
-CONTENTS_DIR = DEFAULT_DATA_DIR / "change_contents"          # 版の中身（src/collectors/change_contents の出力先）
-OUTPUT_ROOT = DEFAULT_DATA_DIR / "analysis" / "preliminary_analysis" / "code_features"   # <OUTPUT_ROOT>/<repo>/
+CONTENTS_DIR = RAW_DIR / "change_contents"          # 版の中身（src/collectors/change_contents の出力先）
+OUTPUT_ROOT = TABLES_DIR / "code_features"   # <OUTPUT_ROOT>/<repo>/
 
 # 道具（§13.9.1）。版が違えば値が変わりうるので、違えば止める
 LIZARD_VERSION = "1.26.1"

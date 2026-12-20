@@ -4,7 +4,7 @@ from datetime import datetime
 from typing import Dict, Any
 from typing import Dict, Any, Optional
 import json
-from src.config.path import DEFAULT_DATA_DIR
+from src.common.path import DEFAULT_DATA_DIR
 
 logger = logging.getLogger(__name__)
 

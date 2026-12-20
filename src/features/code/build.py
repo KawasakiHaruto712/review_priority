@@ -24,15 +24,16 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
-from src.analysis.preliminary_analysis.pretrained_encoders.features.code import constants as C
-from src.analysis.preliminary_analysis.pretrained_encoders.features.code import gitdiff, lizard_metrics
-from src.analysis.preliminary_analysis.pretrained_encoders.features.code.version_features import compute
+from src.features.code import constants as C
+from src.features.code import gitdiff, lizard_metrics
+from src.features.code.version_features import compute
 from src.collectors.change_contents.config import am_git_dir_name, am_ref, git_dir_name
+from src.common.path import ROOT
 
 logger = logging.getLogger(__name__)
 
 STATUS_ERROR = "error"
-_REPO_ROOT = Path(__file__).resolve().parents[6]
+_REPO_ROOT = ROOT
 
 
 @dataclass(frozen=True)

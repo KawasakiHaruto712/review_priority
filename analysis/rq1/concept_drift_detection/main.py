@@ -1,7 +1,7 @@
 """レビュー優先順位ドリフト検出（Phase1 / 距離×時期行列の分析）: オーケストレーション（design.md）。
 
 実行（2026-10-22：run は --variant 必須。posw ＝ 重みあり版の出力は concept_drift_detection/posw/ の下。design.md §15）:
-    python -m src.analysis.preliminary_analysis.concept_drift_detection.main --variant posw --gpu-share 1.0
+    python -m analysis.rq1.concept_drift_detection.main --variant posw --gpu-share 1.0
     python -m ...main --project keystone                  # 1 プロジェクトだけ
     python -m ...main --project nova --version 30.0.0     # 1 版だけ
 
@@ -26,23 +26,24 @@ import logging
 import sys
 from pathlib import Path
 
-from src.analysis.background_problem.common.data_loader import load_changes, load_release_dates
-from src.analysis.preliminary_analysis.concept_drift_detection.dataset import binning
-from src.analysis.preliminary_analysis.concept_drift_detection.evaluation import (
+from src.common.data_loader import load_changes, load_release_dates
+from analysis.rq1.concept_drift_detection import binning
+from analysis.rq1.concept_drift_detection import (
     drift_detector, drift_matrix, metrics,
 )
-from src.analysis.preliminary_analysis.concept_drift_detection.io import probe_store, result_writer
-from src.analysis.preliminary_analysis.concept_drift_detection.utils import constants, parallel
-from src.analysis.preliminary_analysis.concept_drift_detection.visualization import plotter
-from src.analysis.preliminary_analysis.pretrained_encoders import build_encoders
-from src.analysis.preliminary_analysis.pretrained_encoders.dataset import record_builder, set_builder
-from src.analysis.preliminary_analysis.pretrained_encoders.features import feature_builder
-from src.analysis.preliminary_analysis.pretrained_encoders.features.feature_set import model_features
-from src.analysis.preliminary_analysis.pretrained_encoders.io import store
-from src.analysis.preliminary_analysis.pretrained_encoders.model import set_transformer as st
-from src.analysis.preliminary_analysis.pretrained_encoders.utils import constants as pre_constants
-from src.analysis.preliminary_analysis.pretrained_encoders.utils import variant
-from src.utils.bot_detection import BotDetector, host_of
+from analysis.rq1.concept_drift_detection import probe_store, result_writer
+from analysis.rq1.concept_drift_detection import constants, parallel
+from analysis.rq1.concept_drift_detection import plotter
+from src.model import build_encoders
+from src.features import record_builder
+from src.model import set_builder
+from src.features import feature_builder
+from src.features.feature_set import model_features
+from src.model import store
+from src.model import set_transformer as st
+from src.common import settings as pre_constants
+from src.model import variant
+from src.common.bot_detection import BotDetector, host_of
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s",
                     stream=sys.stdout)
@@ -96,7 +97,7 @@ def analyze(table, rel_df, project, versions, out_root):
 
     table：feature_table の評価期間の表（2026-10-18 改めた。design.md §3。各版の §4.4 の範囲を切り出して集合を作る）。
     """
-    from src.analysis.preliminary_analysis.feature_table.build.sets import day_sets_from_table
+    from src.features.sets import day_sets_from_table
 
     out_root = Path(out_root)
     device = st.resolve_device()
@@ -186,7 +187,7 @@ def analyze(table, rel_df, project, versions, out_root):
     # 5 版をまとめた 3 × 3（重みあり版。全評価日の平均 ± 標準偏差。§15。2026-10-22）
     if thirds and merged_daily:
         import pandas as pd
-        from src.analysis.preliminary_analysis.concept_drift_detection.evaluation.merge_versions import merge_versions
+        from analysis.rq1.concept_drift_detection.merge_versions import merge_versions
         merged = merge_versions(pd.DataFrame(merged_daily), constants.FRACTION_PARTS, metric_names)
         mbase = out_root / project / model_name / constants.MERGED_DIRNAME
         mmeta = {"project": project, "version": "all_versions", "versions": list(versions), "model": model_name,
@@ -227,7 +228,7 @@ def run(projects=None, versions=None) -> None:
                 continue
         logger.info(f"===== プロジェクト: {project}（版 {', '.join(vs)}）=====")
         # 特徴量は feature_table の評価期間の表から読む（なければ作り、指紋が違えば止める。feature_table/design.md §2.6）
-        from src.analysis.preliminary_analysis.feature_table.build import ensure_table
+        from src.features.table import ensure_table
         table = ensure_table(project, "eval", rel_df=rel_df)
         analyze(table, rel_df, project, vs, constants.OUTPUT_ROOT)
 
@@ -288,7 +289,7 @@ def main() -> None:
     w, frac = parallel.decide(len(projects), use_gpu=True, gpu_share=args.gpu_share, workers=args.workers)
     if w > 1:
         child = ["--variant", v] + (["--version", *args.version] if args.version else [])
-        failed = parallel.run_children("src.analysis.preliminary_analysis.concept_drift_detection.main", projects,
+        failed = parallel.run_children("analysis.rq1.concept_drift_detection.main", projects,
                                        child, w, frac, variant.log_name("concept_drift_detection", v))
         sys.exit(1 if failed else 0)
     if frac is not None and not os.environ.get("RP_CUDA_MEMORY_FRACTION"):

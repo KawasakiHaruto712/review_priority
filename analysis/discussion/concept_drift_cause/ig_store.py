@@ -19,7 +19,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from src.analysis.preliminary_analysis.concept_drift_cause.utils import constants
+from analysis.discussion.concept_drift_cause import constants
 
 logger = logging.getLogger(__name__)
 

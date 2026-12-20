@@ -14,8 +14,8 @@ import matplotlib.pyplot as plt
 from matplotlib import font_manager
 import numpy as np
 
-from src.analysis.preliminary_analysis.concept_drift_detection.evaluation.drift_matrix import MatrixResult
-from src.analysis.preliminary_analysis.concept_drift_detection.utils import constants
+from analysis.rq1.concept_drift_detection.drift_matrix import MatrixResult
+from analysis.rq1.concept_drift_detection import constants
 
 logger = logging.getLogger(__name__)
 

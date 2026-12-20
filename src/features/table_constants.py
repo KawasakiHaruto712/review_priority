@@ -1,14 +1,14 @@
 """feature_table の設定値（design.md）。"""
-from src.analysis.preliminary_analysis.pretrained_encoders.features.code.constants import CODE_FEATURES
-from src.analysis.preliminary_analysis.pretrained_encoders.features.extra.status import STATUS_FEATURES
-from src.analysis.preliminary_analysis.pretrained_encoders.features.extra.ticket import TICKET_FEATURES
-from src.analysis.preliminary_analysis.pretrained_encoders.features.extra.waiting import WAITING_FEATURES
-from src.analysis.preliminary_analysis.pretrained_encoders.features.feature_builder import FEATURE_NAMES
-from src.config.path import DEFAULT_DATA_DIR
+from src.features.code.constants import CODE_FEATURES
+from src.features.extra.status import STATUS_FEATURES
+from src.features.extra.ticket import TICKET_FEATURES
+from src.features.extra.waiting import WAITING_FEATURES
+from src.features.feature_builder import FEATURE_NAMES
+from src.common.path import TABLES_DIR
 
 # ── 置き場所（§1） ─────────────────────────────────────
-OUTPUT_ROOT = DEFAULT_DATA_DIR / "analysis" / "preliminary_analysis" / "feature_table"
-TABLE_ROOT = OUTPUT_ROOT / "table"            # 表：<TABLE_ROOT>/<project>/pretrain.npz と pretrain_meta.json
+OUTPUT_ROOT = TABLES_DIR
+TABLE_ROOT = OUTPUT_ROOT / "features"         # 表：<TABLE_ROOT>/<project>/pretrain.npz と pretrain_meta.json
 SELECTION_ROOT = OUTPUT_ROOT / "selection"    # 相関の結果
 
 # ── 表の列（§2.2） ────────────────────────────────────

@@ -9,9 +9,9 @@ from __future__ import annotations
 from datetime import datetime
 from pathlib import Path
 
-from src.analysis.preliminary_analysis.pretrained_encoders.features.code import constants as C
-from src.analysis.preliminary_analysis.pretrained_encoders.features.code.build import read_shard, shard_path
-from src.analysis.preliminary_analysis.pretrained_encoders.features.extra.common import ChangeFacts
+from src.features.code import constants as C
+from src.features.code.build import read_shard, shard_path
+from src.features.extra.common import ChangeFacts
 
 
 class CodeTableIncomplete(RuntimeError):

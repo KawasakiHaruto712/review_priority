@@ -14,9 +14,9 @@ from bisect import bisect_left
 from dataclasses import dataclass
 from typing import Callable
 
-from src.analysis.preliminary_analysis.pretrained_encoders.features.code import constants as C
-from src.analysis.preliminary_analysis.pretrained_encoders.features.code.gitdiff import FilePair
-from src.analysis.preliminary_analysis.pretrained_encoders.features.code.lizard_metrics import FileMetrics
+from src.features.code import constants as C
+from src.features.code.gitdiff import FilePair
+from src.features.code.lizard_metrics import FileMetrics
 
 # (中身の SHA, ファイル名, モード) → Lizard の結果（読まないファイルは None）
 MetricsOf = Callable[[str, str, str], "FileMetrics | None"]

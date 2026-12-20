@@ -9,8 +9,8 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from src.analysis.preliminary_analysis.data_drift.stats.compare import compare
-from src.analysis.preliminary_analysis.data_drift.utils import constants
+from analysis.discussion.data_drift.compare_stats import compare
+from analysis.discussion.data_drift import constants
 
 _STAT_KEYS = ["n_eval", "n_train", "u", "p", "delta", "median_eval", "median_train"]
 

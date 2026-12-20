@@ -10,7 +10,7 @@ from datetime import timedelta
 
 import numpy as np
 
-from src.analysis.background_problem.common.time_utils import parse_dt, to_unit
+from src.common.time_utils import parse_dt, to_unit
 
 # 「終了済み」とみなす status（これ以外は未決＝対象外）
 DECISION_STATUSES = {"MERGED", "ABANDONED"}

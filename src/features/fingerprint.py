@@ -15,18 +15,25 @@ from pathlib import Path
 
 import pandas as pd
 
-from src.analysis.background_problem.common.data_loader import DEFAULT_CHANGES_DIR_TEMPLATE, DEFAULT_RELEASES_SUMMARY_CSV
-from src.analysis.preliminary_analysis.feature_table import constants as C
-from src.analysis.preliminary_analysis.pretrained_encoders.utils import constants as pre
-from src.utils.bot_detection import BOT_ACCOUNTS_CSV
+from src.common.data_loader import DEFAULT_CHANGES_DIR_TEMPLATE, DEFAULT_RELEASES_SUMMARY_CSV
+from src.features import table_constants as C
+from src.common import settings as pre
+from src.common.bot_detection import BOT_ACCOUNTS_CSV
+from src.common.path import ROOT
 
-REPO_ROOT = Path(__file__).resolve().parents[5]
-_PE = "src/analysis/preliminary_analysis/pretrained_encoders"
+REPO_ROOT = ROOT
 # 指紋の材料のソース（§2.5）。ディレクトリは中の *.py をすべて（__pycache__ は除く）
-SOURCE_PATHS = [f"{_PE}/features", f"{_PE}/dataset/record_builder.py", f"{_PE}/labeling",
-                f"{_PE}/utils/review_utils.py", "src/features", "src/utils/bot_detection.py"]
+# 2026-12-21 構成の一新：src/features には表を作る処理（table.py・fingerprint.py など）も入ったので、
+# フォルダの中を全部ではなく、計算のファイルを名指しで並べる（移す前と同じ 29 本）
+_F = "src/features"
+SOURCE_PATHS = [f"{_F}/code", f"{_F}/extra", f"{_F}/__init__.py",
+                f"{_F}/fast_index.py", f"{_F}/feature_builder.py", f"{_F}/record_builder.py",
+                f"{_F}/label_builder.py", f"{_F}/review_utils.py",
+                f"{_F}/bug_metrics.py", f"{_F}/change_metrics.py", f"{_F}/developer_metrics.py",
+                f"{_F}/project_metrics.py", f"{_F}/refactoring_metrics.py", f"{_F}/review_metrics.py",
+                "src/common/bot_detection.py"]
 # 表の値に効かないので除く（モデルに入れる特徴量の一覧。pretrained_encoders/design.md §12.5）
-EXCLUDED_SOURCES = {f"{_PE}/features/feature_set.py"}
+EXCLUDED_SOURCES = {f"{_F}/feature_set.py"}
 EVAL_MARGIN_DAYS = 7          # 評価期間の表の始まりの余裕（§2.1）
 
 
@@ -67,7 +74,7 @@ def changes_summary(project: str) -> dict:
 # ── 表の期間（§2.1） ─────────────────────────────────────────
 def pretrain_range(rel_df: pd.DataFrame, project: str) -> dict:
     """事前学習の表の期間。始まりはデータの始まり（データで決まるので入力の要約に含まれる）、終わりは cutoff の版の公開日。"""
-    from src.analysis.preliminary_analysis.pretrained_encoders.build_encoders import _resolve_cutoff
+    from src.model.build_encoders import _resolve_cutoff
 
     cutoff_dt, cutoff_label = _resolve_cutoff(rel_df, project)
     return {"period": C.PERIOD_PRETRAIN, "start": "data_start", "end": cutoff_dt.isoformat(), "cutoff": cutoff_label}
@@ -79,10 +86,10 @@ def eval_range(rel_df: pd.DataFrame, project: str) -> dict:
     最も早い日は、5 版それぞれについて、窓長の調査（最大の窓長）の学習データの開始と、距離×時期行列・寄与度分析の
     レコード生成の開始（窓長の調査の候補の窓長すべてと、今の設定の窓長）を、下流と同じ関数で出した最小。
     """
-    from src.analysis.preliminary_analysis.concept_drift_detection.dataset import binning
-    from src.analysis.preliminary_analysis.concept_drift_detection.utils import constants as det
-    from src.analysis.preliminary_analysis.lookback_window.sweep import window_sweep
-    from src.analysis.preliminary_analysis.lookback_window.utils import constants as lw
+    from analysis.rq1.concept_drift_detection import binning
+    from analysis.rq1.concept_drift_detection import constants as det
+    from analysis.preliminary.lookback_window import window_sweep
+    from analysis.preliminary.lookback_window import constants as lw
 
     versions = pre.project_config(project)["versions"]
     # 2026-10-22：重みなし版の窓長で固定する（版の種類で表の範囲・指紋を変えないため。重みあり版の窓長は窓長の調査の候補 lw.WINDOWS_DAYS の
@@ -134,8 +141,8 @@ def code_features_sha256(project: str, root: Path | None = None) -> str | None:
     gzip の頭には書いた時刻が入るので、ファイルのバイトではなく、ほどいた中身で比べる（同じ値で計算し直しても違いにしない）。
     """
     import gzip
-    from src.analysis.preliminary_analysis.pretrained_encoders.features.code import constants as code_c
-    from src.analysis.preliminary_analysis.pretrained_encoders.features.code.build import shard_path
+    from src.features.code import constants as code_c
+    from src.features.code.build import shard_path
 
     out_dir = Path(code_c.OUTPUT_ROOT if root is None else root) / project
     paths = [shard_path(out_dir, s) for s in range(code_c.SHARDS)]
@@ -151,7 +158,7 @@ def code_features_sha256(project: str, root: Path | None = None) -> str | None:
 
 
 def _main_branches_csv() -> Path:
-    from src.analysis.preliminary_analysis.pretrained_encoders.features.extra.ticket import MAIN_BRANCHES_CSV
+    from src.features.extra.ticket import MAIN_BRANCHES_CSV
     return MAIN_BRANCHES_CSV
 
 

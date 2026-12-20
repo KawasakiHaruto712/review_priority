@@ -12,7 +12,7 @@ from urllib.parse import quote
 
 from src.collectors.base.base_api_client import BaseAPIClient
 from src.collectors.base.retry_handler import retry_with_backoff
-from src.utils.lang_identifiyer import identify_lang_from_file
+from src.common.lang_identifier import identify_lang_from_file
 
 logger = logging.getLogger(__name__)
 

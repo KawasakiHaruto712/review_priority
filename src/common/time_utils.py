@@ -44,7 +44,7 @@ def daily_grid(start: datetime, end: datetime, step_days: int = 1) -> list[datet
     """[start, end] を覆う毎日 0:00 の計測点グリッド（step_days 刻み）を返す。
 
     計測点は「Change が投稿された時刻」ではなく毎日 0 時の定点にする
-    （preliminary_analysis/concept_drift_existence と同じ方式）。
+    （以前の分析 concept_drift_existence と同じ方式）。
     """
     t0 = datetime(start.year, start.month, start.day)  # 0 時に正規化
     grid: list[datetime] = []

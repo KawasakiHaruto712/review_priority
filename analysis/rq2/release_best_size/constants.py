@@ -5,17 +5,17 @@
 """
 from pathlib import Path
 
-from src.config.path import DEFAULT_DATA_DIR
+from src.common.path import DEFAULT_DATA_DIR, RESULTS_DIR
 
 _BASE = DEFAULT_DATA_DIR / "analysis" / "preliminary_analysis"
 
 # ── 出力 ─────────────────────────────────────────────
-OUTPUT_ROOT = _BASE / "release_best_size"
+OUTPUT_ROOT = RESULTS_DIR / "rq2" / "release_best_size"
 
 # ── 読み先（重みなし版の場所。set_variant_roots で版の種類に合わせる） ─────────
-BASE_LOOKBACK_ROOT = _BASE / "lookback_window"               # 時間による選び方の N 別の結果
+BASE_LOOKBACK_ROOT = RESULTS_DIR / "preliminary" / "lookback_window"   # 時間による選び方の N 別の結果
 BASE_FSW_ROOT = _BASE / "feature_space_window"               # 特徴空間による選び方の N 別の結果と精度表
-BASE_DETECTION_ROOT = _BASE / "concept_drift_detection"     # 時間による選び方の精度表（評価時期の対応）
+BASE_DETECTION_ROOT = RESULTS_DIR / "rq1" / "concept_drift_detection"  # 時間による選び方の精度表（評価時期の対応）
 LOOKBACK_ROOT = BASE_LOOKBACK_ROOT
 FSW_ROOT = BASE_FSW_ROOT
 DETECTION_ROOT = BASE_DETECTION_ROOT
@@ -23,7 +23,7 @@ DETECTION_ROOT = BASE_DETECTION_ROOT
 
 def set_variant_roots(variant_name: str) -> None:
     """読み先を版の種類に合わせる（重みあり版は各フォルダの下の posw/）。出力先は variant.apply で切り替える。"""
-    from src.analysis.preliminary_analysis.pretrained_encoders.utils import variant
+    from src.model import variant
     global LOOKBACK_ROOT, FSW_ROOT, DETECTION_ROOT
     LOOKBACK_ROOT = variant.subdir(BASE_LOOKBACK_ROOT, variant_name)
     FSW_ROOT = variant.subdir(BASE_FSW_ROOT, variant_name)

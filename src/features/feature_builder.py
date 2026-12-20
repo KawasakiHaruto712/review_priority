@@ -10,11 +10,11 @@ from datetime import datetime
 
 import pandas as pd
 
-from src.analysis.background_problem.common.time_utils import parse_dt
-from src.analysis.preliminary_analysis.pretrained_encoders.features.fast_index import FastFeatureIndex
-from src.analysis.preliminary_analysis.pretrained_encoders.utils import review_utils
+from src.common.time_utils import parse_dt
+from src.features.fast_index import FastFeatureIndex
+from src.features import review_utils
 from src.features import bug_metrics, change_metrics, developer_metrics, project_metrics, refactoring_metrics
-from src.utils.bot_detection import BotDetector
+from src.common.bot_detection import BotDetector
 
 # 特徴量の並び順（固定）。uncompleted_requests は除外。
 FEATURE_NAMES = [

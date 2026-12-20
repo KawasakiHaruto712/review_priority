@@ -1,6 +1,6 @@
 """「次の人間レビュー」の抽出（design.md §2）と Open の期間。
 
-ボット・作成者本人の判定は src/utils/bot_detection.py にまとめてある（設計書 src/utils/bot_detection.md）。
+ボット・作成者本人の判定は src/common/bot_detection.py にまとめてある（設計書 docs/design/bot_detection.md）。
 """
 from __future__ import annotations
 
@@ -8,8 +8,8 @@ import logging
 import re
 from datetime import datetime
 
-from src.analysis.background_problem.common.time_utils import parse_dt
-from src.utils.bot_detection import BotDetector, is_human_review_message
+from src.common.time_utils import parse_dt
+from src.common.bot_detection import BotDetector, is_human_review_message
 
 logger = logging.getLogger(__name__)
 

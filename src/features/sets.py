@@ -10,9 +10,9 @@ from datetime import datetime
 
 import numpy as np
 
-from src.analysis.preliminary_analysis.pretrained_encoders.dataset.record_builder import daily_grid
-from src.analysis.preliminary_analysis.pretrained_encoders.dataset.set_builder import TSet
-from src.analysis.preliminary_analysis.pretrained_encoders.utils import constants as pre
+from src.features.record_builder import daily_grid
+from src.model.set_builder import TSet
+from src.common import settings as pre
 
 
 def _select_columns(tab: dict, features: list[str]) -> np.ndarray:

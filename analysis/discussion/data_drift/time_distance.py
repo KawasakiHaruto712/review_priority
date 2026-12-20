@@ -11,8 +11,8 @@ from datetime import date, datetime, timedelta
 
 import pandas as pd
 
-from src.analysis.preliminary_analysis.concept_drift_detection.dataset import binning
-from src.analysis.preliminary_analysis.concept_drift_detection.utils import constants as det
+from analysis.rq1.concept_drift_detection import binning
+from analysis.rq1.concept_drift_detection import constants as det
 
 KIND = "time_distance"
 ROW_LABEL = "時期のずれ"

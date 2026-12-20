@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from src.analysis.preliminary_analysis.lookback_window.utils import constants
+from analysis.preliminary.lookback_window import constants
 
 _PRED_COLUMNS = ["day", "window", "seed", "change_id", "y_true", "score"]
 

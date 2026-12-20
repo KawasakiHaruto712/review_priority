@@ -2,7 +2,7 @@
 change_lifetime 分析のエントリポイント（§5.4）。
 
 実行:
-    python -m src.analysis.background_problem.change_lifetime.main
+    python -m analysis.background.change_lifetime.main
 
 各リリースの開発サイクル中に Open だった Change の生存期間（lifetime）を、
 status グループ（all / merged / abandoned）ごとにヒストグラム・要約統計・箱ひげ図で出力する。
@@ -12,22 +12,22 @@ from __future__ import annotations
 import logging
 import sys
 
-from src.analysis.background_problem.common.data_loader import (
+from src.common.data_loader import (
     get_release_cycle,
     load_changes,
     load_release_dates,
 )
-from src.analysis.background_problem.change_lifetime.io.result_writer import (
+from analysis.background.change_lifetime.result_writer import (
     write_histogram_csv,
     write_summary_json,
 )
-from src.analysis.background_problem.change_lifetime.metrics.lifetime_calculator import (
+from analysis.background.change_lifetime.lifetime_calculator import (
     extract_lifetimes,
     make_histogram,
     summarize,
 )
-from src.analysis.background_problem.change_lifetime.utils import constants
-from src.analysis.background_problem.change_lifetime.visualization.plotter import (
+from analysis.background.change_lifetime import constants
+from analysis.background.change_lifetime.plotter import (
     plot_boxplot,
     plot_histogram,
 )

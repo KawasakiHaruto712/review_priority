@@ -1,9 +1,9 @@
 """特徴量の表を作る（design.md §2）。
 
 実行：
-  python3 -m src.analysis.preliminary_analysis.feature_table.build [project ...]                 # 事前学習の表
-  python3 -m src.analysis.preliminary_analysis.feature_table.build [project ...] --period eval   # 評価期間の表（§2.1）
-  python3 -m src.analysis.preliminary_analysis.feature_table.build [project ...] --add-fingerprint  # 指紋のない表に指紋を書き足す（§2.5）
+  python3 -m src.features.build_table [project ...]                 # 事前学習の表
+  python3 -m src.features.build_table [project ...] --period eval   # 評価期間の表（§2.1）
+  python3 -m src.features.build_table [project ...] --add-fingerprint  # 指紋のない表に指紋を書き足す（§2.5）
 project を指定しなければ pretrained_encoders の PROJECTS（6 件）を回す。
 すでに表があれば、指紋がそろっていれば飛ばし、違えば止めて知らせる（上書きは --overwrite のときだけ）。
 1 件で失敗しても止めずに次へ進み、失敗したものを最後にまとめて出す（黙って飛ばさない）。
@@ -12,10 +12,10 @@ import argparse
 import logging
 import sys
 
-from src.analysis.preliminary_analysis.feature_table import constants as C
-from src.analysis.preliminary_analysis.feature_table.build.table import (
+from src.features import table_constants as C
+from src.features.table import (
     TableError, add_fingerprint, build_project, check_table, table_paths)
-from src.analysis.preliminary_analysis.pretrained_encoders.utils.constants import PROJECTS
+from src.common.settings import PROJECTS
 
 
 def main(argv=None) -> int:

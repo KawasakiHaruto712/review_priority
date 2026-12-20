@@ -6,7 +6,7 @@ import re
 import logging
 import pandas as pd
 
-from src.utils.bot_detection import BotDetector
+from src.common.bot_detection import BotDetector
 
 # 必要に応じて，NLTKのインポートとデータダウンロード
 # import nltk
@@ -29,7 +29,7 @@ class ReviewStatusAnalyzer:
     def __init__(
         self, 
         extraction_keywords_path: Path, # review_keywords.json のパス
-        bot_detector: BotDetector, # ボットの判定（src/utils/bot_detection.py）
+        bot_detector: BotDetector, # ボットの判定（src/common/bot_detection.py）
         review_label_path: Path # review_label.json のパス
     ):
         self.extraction_keywords_path = extraction_keywords_path

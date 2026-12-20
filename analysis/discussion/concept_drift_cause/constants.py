@@ -6,11 +6,11 @@ probe と日次指標は `concept_drift_detection`（距離×時期行列の分�
 """
 import json
 
-from src.analysis.preliminary_analysis.concept_drift_detection.utils import constants as detection
-from src.config.path import DEFAULT_DATA_DIR
+from analysis.rq1.concept_drift_detection import constants as detection
+from src.common.path import DEFAULT_DATA_DIR, RESULTS_DIR
 
 # ── 出力 ─────────────────────────────────────────────
-OUTPUT_ROOT = DEFAULT_DATA_DIR / "analysis" / "preliminary_analysis" / "concept_drift_cause"
+OUTPUT_ROOT = RESULTS_DIR / "discussion" / "concept_drift_cause"
 # 距離×時期行列の分析の出力（daily_metrics.csv.gz と probes/）を読む先
 DETECTION_ROOT = detection.OUTPUT_ROOT
 
@@ -30,7 +30,7 @@ def set_variant_roots(variant_name: str) -> None:
     """読み先（RQ1・RQ2 の精度表の出力）を版の種類に合わせる（2026-10-22。design.md §11.6）。
     重みなし版は今のまま、重みあり版は各出力先の下の posw/。出力先 OUTPUT_ROOT は utils/variant.apply で切り替える。
     2026-10-24：選んだ列（selection_comparison の出力）の読み先も切り替える（§11.9）。"""
-    from src.analysis.preliminary_analysis.pretrained_encoders.utils import variant
+    from src.model import variant
     global DETECTION_ROOT, FSW_ROOT, SELECTION_ROOT
     DETECTION_ROOT = variant.subdir(BASE_DETECTION_ROOT, variant_name)
     FSW_ROOT = variant.subdir(BASE_FSW_ROOT, variant_name)
@@ -141,7 +141,7 @@ SELECT_METRICS_BY_VARIANT = {"base": SELECT_METRICS, "posw": ("f1_plugin", "auc"
 
 def pre_variant() -> str:
     """今の版の種類（pretrained_encoders の ENCODER_VARIANT）。"""
-    from src.analysis.preliminary_analysis.pretrained_encoders.utils import constants as pre
+    from src.common import settings as pre
     return pre.ENCODER_VARIANT
 
 

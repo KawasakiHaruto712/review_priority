@@ -8,9 +8,9 @@
 描画指標は --metric で選択（既定 auc）。--windows で描く窓長を選択。--no-general で基準線を外す。
 
 実行（2026-10-22：run・recompute は --variant 必須。posw ＝ 重みあり版の出力は lookback_window/posw/ の下。design.md §17）:
-    python -m src.analysis.preliminary_analysis.lookback_window.main --mode run --variant posw --gpu-share 1.0
-    python -m src.analysis.preliminary_analysis.lookback_window.main --mode rank --metric f1_plugin          # 省略時は重みあり版
-    python -m src.analysis.preliminary_analysis.lookback_window.main --mode plot --metric recall@10 --variant base
+    python -m analysis.preliminary.lookback_window.main --mode run --variant posw --gpu-share 1.0
+    python -m analysis.preliminary.lookback_window.main --mode rank --metric f1_plugin          # 省略時は重みあり版
+    python -m analysis.preliminary.lookback_window.main --mode plot --metric recall@10 --variant base
 """
 from __future__ import annotations
 
@@ -22,18 +22,18 @@ import sys
 import numpy as np
 import pandas as pd
 
-from src.analysis.background_problem.common.data_loader import load_release_dates
-from src.analysis.preliminary_analysis.lookback_window.evaluation import metrics as M
-from src.analysis.preliminary_analysis.lookback_window.evaluation import ranking
-from src.analysis.preliminary_analysis.lookback_window.io import rank_io, result_io
-from src.analysis.preliminary_analysis.lookback_window.sweep import window_sweep
-from src.analysis.preliminary_analysis.lookback_window.utils import constants, parallel
-from src.analysis.preliminary_analysis.lookback_window.visualization import plotter, table
-from src.analysis.preliminary_analysis.pretrained_encoders import build_encoders
-from src.analysis.preliminary_analysis.pretrained_encoders.io import store
-from src.analysis.preliminary_analysis.pretrained_encoders.model import set_transformer as st
-from src.analysis.preliminary_analysis.pretrained_encoders.utils import constants as pre_constants
-from src.analysis.preliminary_analysis.pretrained_encoders.utils import variant
+from src.common.data_loader import load_release_dates
+from analysis.preliminary.lookback_window import metrics as M
+from analysis.preliminary.lookback_window import ranking
+from analysis.preliminary.lookback_window import rank_io, result_io
+from analysis.preliminary.lookback_window import window_sweep
+from analysis.preliminary.lookback_window import constants, parallel
+from analysis.preliminary.lookback_window import plotter, table
+from src.model import build_encoders
+from src.model import store
+from src.model import set_transformer as st
+from src.common import settings as pre_constants
+from src.model import variant
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s",
                     stream=sys.stdout)
@@ -63,7 +63,7 @@ def run(project: str, versions: list[str], n_seeds: int | None) -> None:
     """モデルを走らせて生予測・指標を保存し、表＋折れ線を描く。"""
     rel_df = load_release_dates()
     # 特徴量は feature_table の評価期間の表から読む（2026-10-18 改めた。design.md §3。なければ作り、指紋が違えば止める）
-    from src.analysis.preliminary_analysis.feature_table.build import ensure_table
+    from src.features.table import ensure_table
     feat_table = ensure_table(project, "eval", rel_df=rel_df)
     device = st.resolve_device()
     logger.info(f"device = {device}")
@@ -187,19 +187,19 @@ def main() -> None:
                 child += ["--versions", *args.versions]
             if args.n_seeds:
                 child += ["--n-seeds", str(args.n_seeds)]
-            failed = parallel.run_children("src.analysis.preliminary_analysis.lookback_window.main", projects, child, w,
+            failed = parallel.run_children("analysis.preliminary.lookback_window.main", projects, child, w,
                                            frac, variant.log_name("lookback_window", v))
             sys.exit(1 if failed else 0)
         if frac is not None and not os.environ.get("RP_CUDA_MEMORY_FRACTION"):
             pre_constants.CUDA_MEMORY_FRACTION = frac           # 1 つで回すときは --gpu-share をそのまま使う
     if args.mode == "select":   # 重みあり版の窓長を自動で選ぶ（design.md §17。2026-10-22）
-        from src.analysis.preliminary_analysis.lookback_window.evaluation import select_best
+        from analysis.preliminary.lookback_window import select_best
         out = select_best.select(projects, args.metric, constants.OUTPUT_ROOT, constants.WINDOW_LABELS,
                                  lower_is_better=args.metric in constants.LOWER_IS_BETTER)
         logger.info(f"選んだ窓長: {out}" if out else "選べたリポジトリがありません（先に --mode run と --mode plot）")
         return
     if args.mode == "report":   # 6 件をまとめて 1 回（design.md §11.4。2026-10-21）
-        from src.analysis.preliminary_analysis.lookback_window.visualization import report
+        from analysis.preliminary.lookback_window import report
         labels = [constants.WINDOW_LABELS.get(w, f"{w}d") for w in sorted(constants.WINDOWS_DAYS, reverse=True)]
         out = report.build_report(projects, args.metric, constants.OUTPUT_ROOT, labels,
                                   index_col="window", row_name="窓長",

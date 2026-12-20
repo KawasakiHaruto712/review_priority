@@ -1,8 +1,8 @@
 """従来研究のモデルを、④（lookback_window）と同じ評価日・行・指標で回す入口（design.md §4）。
 
 実行例：
-    python3 -m src.analysis.preliminary_analysis.baseline_comparison.main --model brf --features selected --retrain daily
-    python3 -m src.analysis.preliminary_analysis.baseline_comparison.main --project go --max-days 3        # 動きの確かめ（_trial に出す）
+    python3 -m analysis.preliminary.baseline_comparison.main --model brf --features selected --retrain daily
+    python3 -m analysis.preliminary.baseline_comparison.main --project go --max-days 3        # 動きの確かめ（_trial に出す）
 """
 from __future__ import annotations
 
@@ -13,13 +13,13 @@ import shutil
 import sys
 import time
 
-from src.analysis.background_problem.common.data_loader import load_release_dates
-from src.analysis.preliminary_analysis.baseline_comparison import constants as C
-from src.analysis.preliminary_analysis.baseline_comparison import data, run
-from src.analysis.preliminary_analysis.feature_table import constants as FT
-from src.analysis.preliminary_analysis.lookback_window.sweep import window_sweep
-from src.analysis.preliminary_analysis.lookback_window.utils import constants as LW
-from src.analysis.preliminary_analysis.pretrained_encoders.features.feature_set import model_features
+from src.common.data_loader import load_release_dates
+from analysis.preliminary.baseline_comparison import constants as C
+from analysis.preliminary.baseline_comparison import data, run
+from src.features import table_constants as FT
+from analysis.preliminary.lookback_window import window_sweep
+from analysis.preliminary.lookback_window import constants as LW
+from src.features.feature_set import model_features
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s", stream=sys.stdout)
 logger = logging.getLogger(__name__)
@@ -96,8 +96,8 @@ def main() -> None:
 
     projects = list(LW.PROJECTS) if args.project in (None, "all") else [args.project]
     if args.mode == "report":
-        from src.analysis.preliminary_analysis.baseline_comparison import report
-        from src.analysis.preliminary_analysis.pretrained_encoders.utils import variant
+        from analysis.preliminary.baseline_comparison import report
+        from src.model import variant
         lw_root = variant.subdir(getattr(LW, "BASE_OUTPUT_ROOT", LW.OUTPUT_ROOT), "posw")     # ④ は重みあり版（design.md §8.2）
         brf_root = C.OUTPUT_ROOT / args.model / args.features / args.retrain
         report.run_report(projects, args.metric or report.DEFAULT_METRICS, brf_root=brf_root, lw_root=lw_root,

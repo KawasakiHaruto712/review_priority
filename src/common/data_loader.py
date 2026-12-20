@@ -1,7 +1,7 @@
 """
 Change / リリース日の読み込み（分析モジュール共通）。
 
-`background_problem` 配下の各分析（priority_distribution / change_lifetime 等）で
+`analysis/background` 配下の各分析（priority_distribution / change_lifetime 等）で
 共通して使う「読むだけ」のローダ。ボット判定など分析固有のロジックは含めない。
 """
 from __future__ import annotations
@@ -12,13 +12,13 @@ from pathlib import Path
 
 import pandas as pd
 
-from src.config.path import DEFAULT_DATA_DIR
+from src.common.path import RAW_DIR
 
 logger = logging.getLogger(__name__)
 
 # データの既定パス（プロジェクト共通）
-DEFAULT_CHANGES_DIR_TEMPLATE = DEFAULT_DATA_DIR / "openstack_collected" / "{project}" / "changes"
-DEFAULT_RELEASES_SUMMARY_CSV = DEFAULT_DATA_DIR / "openstack_collected" / "major_releases_summary.csv"
+DEFAULT_CHANGES_DIR_TEMPLATE = RAW_DIR / "collected" / "{project}" / "changes"
+DEFAULT_RELEASES_SUMMARY_CSV = RAW_DIR / "collected" / "major_releases_summary.csv"
 
 
 # ── Change の読み込み ───────────────────────────────────

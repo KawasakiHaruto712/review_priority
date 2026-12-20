@@ -1,8 +1,8 @@
 """baseline_comparison の設定値（design.md）。"""
-from src.config.path import DEFAULT_DATA_DIR
+from src.common.path import RESULTS_DIR
 
 # 出力：<OUTPUT_ROOT>/<model>/<features>/<retrain>/<project>/<version>/（design.md §5）
-OUTPUT_ROOT = DEFAULT_DATA_DIR / "analysis" / "preliminary_analysis" / "baseline_comparison"
+OUTPUT_ROOT = RESULTS_DIR / "preliminary" / "baseline_comparison"
 TRIAL_DIR = "_trial"            # --max-days で回したときの出力（本番と分ける。design.md §4）
 
 # 今あるもの（design.md §0・§3.3。ほかは決まったら足す）

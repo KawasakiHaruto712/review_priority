@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import pandas as pd
 
-from src.analysis.preliminary_analysis.release_best_size.utils import constants
+from analysis.rq2.release_best_size import constants
 
 
 def per_phase(table: pd.DataFrame) -> pd.DataFrame:

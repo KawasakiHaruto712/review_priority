@@ -16,11 +16,12 @@ from datetime import datetime, timedelta
 
 import pandas as pd
 
-from src.analysis.background_problem.common.time_utils import parse_dt
-from src.analysis.preliminary_analysis.pretrained_encoders.features import feature_builder
-from src.analysis.preliminary_analysis.pretrained_encoders.labeling import label_builder
-from src.analysis.preliminary_analysis.pretrained_encoders.utils import constants, review_utils
-from src.utils.bot_detection import BotDetector
+from src.common.time_utils import parse_dt
+from src.features import feature_builder
+from src.features import label_builder
+from src.common import settings as constants
+from src.features import review_utils
+from src.common.bot_detection import BotDetector
 
 logger = logging.getLogger(__name__)
 

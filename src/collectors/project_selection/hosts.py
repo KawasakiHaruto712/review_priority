@@ -1,7 +1,7 @@
 """
 選定の母集団となる Gerrit インスタンスの一覧
 
-既存の GERRIT_PROJECTS（src/utils/constants.py）は**リポジトリ単位**の表で、
+既存の GERRIT_PROJECTS（src/common/collect_targets.py）は**リポジトリ単位**の表で、
 「どのリポジトリを取るか」が決まっていることを前提にしている。
 選定の第 1 段階ではそれがまだ決まっていないので、**インスタンス単位**の表が要る
 （design.md §7.1）。

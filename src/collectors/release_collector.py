@@ -11,8 +11,8 @@ import pandas as pd
 # プロジェクト内の他モジュールを正しくインポートするための設定
 try:
     # 通常のパッケージとしてのインポートを試みる
-    from ..config import path as app_path
-    from ..utils import constants
+    from ..common import path as app_path
+    from ..common import collect_targets as constants
 except ImportError:
     # スクリプトを直接実行した場合（例: `python src/collectors/release_collector.py`）
     # プロジェクトのルートディレクトリをシステムパスに追加する
@@ -20,8 +20,8 @@ except ImportError:
     ROOT_DIR = Path(__file__).resolve().parents[2]
     if str(ROOT_DIR) not in sys.path:
         sys.path.append(str(ROOT_DIR))
-    from src.config import path as app_path
-    from src.utils import constants
+    from src.common import path as app_path
+    from src.common import collect_targets as constants
 
 from src.collectors.storage.collection_manifest import CollectionManifest
 
@@ -219,9 +219,9 @@ if __name__ == "__main__":
     logging.info("===== OpenStackリリース情報収集スクリプトを開始します =====")
     
     # `path.py`で定義されたデータディレクトリを基準とする
-    # releases リポジトリ（releases_repo/）と表は data/openstack_collected/ にある。
+    # releases リポジトリ（releases_repo/）と表は data/raw/collected/ にある（2026-12-21 まで data/openstack_collected/）。
     # 以前は data/openstack/ を指していて、手元の releases_repo を更新できなかった（2026-10 修正）。
-    output_base_dir = app_path.DEFAULT_DATA_DIR / "openstack_collected"
+    output_base_dir = app_path.RAW_DIR / "collected"
 
     try:
         collector = ReleaseCollector(data_dir=output_base_dir)

@@ -8,8 +8,8 @@ import yaml
 from pathlib import Path
 from typing import Dict, Any, List, Optional
 
-from src.utils.constants import OPENSTACK_CORE_COMPONENTS, START_DATE, END_DATE
-from src.config.path import DEFAULT_DATA_DIR
+from src.common.collect_targets import OPENSTACK_CORE_COMPONENTS, START_DATE, END_DATE
+from src.common.path import RAW_DIR
 
 
 class CollectorConfig:
@@ -42,9 +42,9 @@ class CollectorConfig:
             config['collection']['end_date'] = END_DATE
         
         if config['storage']['output_dir'] is None:
-            # デフォルトはdataディレクトリ配下のopenstack_collectedディレクトリ
+            # デフォルトはdataディレクトリ配下のraw/collectedディレクトリ
             # 既存のdata/openstack/ディレクトリとは別に管理
-            config['storage']['output_dir'] = str(DEFAULT_DATA_DIR / "openstack_collected")
+            config['storage']['output_dir'] = str(RAW_DIR / "collected")
         
         return config
     

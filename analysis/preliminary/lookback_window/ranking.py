@@ -14,8 +14,8 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from src.analysis.preliminary_analysis.lookback_window.io import result_io
-from src.analysis.preliminary_analysis.lookback_window.utils import constants
+from analysis.preliminary.lookback_window import result_io
+from analysis.preliminary.lookback_window import constants
 
 
 def _window_labels_desc() -> list[str]:

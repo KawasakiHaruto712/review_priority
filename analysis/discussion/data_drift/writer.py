@@ -9,9 +9,9 @@ from pathlib import Path
 
 import pandas as pd
 
-from src.analysis.preliminary_analysis.data_drift.stats.aggregate import summarize_cells
-from src.analysis.preliminary_analysis.data_drift.utils import constants
-from src.analysis.preliminary_analysis.pretrained_encoders.utils import variant
+from analysis.discussion.data_drift.aggregate import summarize_cells
+from analysis.discussion.data_drift import constants
+from src.model import variant
 
 
 def version_dir(kind: str, project: str, version: str) -> Path:
@@ -51,7 +51,7 @@ def _git_commit() -> str:
 def save_run_meta(kind: str, project: str, versions: dict, groups) -> Path:
     """versions は {版 -> {window・step・rows}}。表の指紋・回した機械・日時・git commit も残す。
     RQ2（feature_distance）は事前学習の表もつなぐので、その指紋も残す（2026-10-22）。"""
-    from src.analysis.preliminary_analysis.feature_table.build.table import table_paths
+    from src.features.table import table_paths
 
     def _fp(period: str):
         meta_path = table_paths(project, period)[1]

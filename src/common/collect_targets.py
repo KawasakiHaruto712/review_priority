@@ -9,7 +9,7 @@ OPENSTACK_CORE_COMPONENTS = [
 ]
 
 # 収集対象プロジェクトの登録表
-#   キー   : 保存ディレクトリ名（data/openstack_collected/<キー>/）かつ解析側の project 名。
+#   キー   : 保存ディレクトリ名（data/raw/collected/<キー>/）かつ解析側の project 名。
 #            Gerrit 上の名前はスラッシュを含むので、キーは平たい名前にする。
 #   host   : Gerrit の API ベース URL。OpenStack は認証つき（/a）、公開ホストは認証なし。
 #   path   : Gerrit 上のプロジェクト名（クエリの project: に渡す値）。

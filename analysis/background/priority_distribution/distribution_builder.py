@@ -17,7 +17,7 @@ from typing import Optional
 
 import numpy as np
 
-from src.analysis.background_problem.priority_distribution.utils.time_utils import (
+from src.common.time_utils import (
     daily_grid,
     relative_x,
     to_unit,

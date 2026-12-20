@@ -23,10 +23,10 @@ from datetime import timedelta
 
 import numpy as np
 
-from src.analysis.preliminary_analysis.concept_drift_detection.evaluation import metrics
-from src.analysis.preliminary_analysis.concept_drift_detection.utils import constants
-from src.analysis.preliminary_analysis.pretrained_encoders.dataset import set_builder
-from src.analysis.preliminary_analysis.pretrained_encoders.model import set_transformer as st
+from analysis.rq1.concept_drift_detection import metrics
+from analysis.rq1.concept_drift_detection import constants
+from src.model import set_builder
+from src.model import set_transformer as st
 
 logger = logging.getLogger(__name__)
 

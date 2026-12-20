@@ -1,9 +1,9 @@
 """コードの情報から作る 12 個を、全部の版について計算して表に書く（design.md §13.9）。
 
 実行：
-  python3 -m src.analysis.preliminary_analysis.pretrained_encoders.features.code [repo ...] [--workers N]
-  python3 -m src.analysis.preliminary_analysis.pretrained_encoders.features.code go --shards 0 1      # 試し：下 2 桁が 00・01 の Change だけ
-  python3 -m src.analysis.preliminary_analysis.pretrained_encoders.features.code --redo-unavailable    # 取れなかった版のある分を計算し直す
+  python3 -m src.features.code [repo ...] [--workers N]
+  python3 -m src.features.code go --shards 0 1      # 試し：下 2 桁が 00・01 の Change だけ
+  python3 -m src.features.code --redo-unavailable    # 取れなかった版のある分を計算し直す
 repo を指定しなければ 6 件を順に回す。外部へのアクセスはしない（手元の版の中身を読むだけ）。
 1 件で失敗しても止めずに次へ進み、失敗したものを最後にまとめて出す。
 """
@@ -12,9 +12,9 @@ import logging
 import sys
 from pathlib import Path
 
-from src.analysis.preliminary_analysis.pretrained_encoders.features.code import constants as C
-from src.analysis.preliminary_analysis.pretrained_encoders.features.code.build import build_repo
-from src.analysis.preliminary_analysis.pretrained_encoders.utils.constants import PROJECTS
+from src.features.code import constants as C
+from src.features.code.build import build_repo
+from src.common.settings import PROJECTS
 
 
 def main(argv=None) -> int:

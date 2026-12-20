@@ -1,7 +1,7 @@
 """data_drift（特徴量別の分布）の設定値（design.md）。"""
-from src.config.path import DEFAULT_DATA_DIR
+from src.common.path import RESULTS_DIR
 
-OUTPUT_ROOT = DEFAULT_DATA_DIR / "analysis" / "preliminary_analysis" / "data_drift"
+OUTPUT_ROOT = RESULTS_DIR / "discussion" / "data_drift"
 
 # ── 比べるもの（design.md §1） ─────────────────────────────
 GROUPS = ("all", "pos", "neg")              # 全体（主）・正例どうし・負例どうし

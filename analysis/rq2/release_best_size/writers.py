@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pandas as pd
 
-from src.analysis.preliminary_analysis.release_best_size.compute import summary as summary_mod
-from src.analysis.preliminary_analysis.release_best_size.utils import constants
+from analysis.rq2.release_best_size import summary as summary_mod
+from analysis.rq2.release_best_size import constants
 
 
 def _cell(table: pd.DataFrame, method: str, project: str, version: str, q: int) -> pd.Series:

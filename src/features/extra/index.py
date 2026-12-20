@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from src.analysis.preliminary_analysis.pretrained_encoders.features.extra.common import ChangeFacts
+from src.features.extra.common import ChangeFacts
 
 
 class CoreIndex:

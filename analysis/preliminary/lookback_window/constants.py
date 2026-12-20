@@ -2,10 +2,10 @@
 
 design.md 参照。共有部品は pretrained_encoders から import（concept_drift_detection には依存しない）。
 """
-from src.config.path import DEFAULT_DATA_DIR
+from src.common.path import RESULTS_DIR
 
 # ── 出力 ─────────────────────────────────────────────
-OUTPUT_ROOT = DEFAULT_DATA_DIR / "analysis" / "preliminary_analysis" / "lookback_window"
+OUTPUT_ROOT = RESULTS_DIR / "preliminary" / "lookback_window"
 
 # ── 対象（design.md §2, §12） ─────────────────────────
 # main の既定は「PROJECTS の全プロジェクト」を順に回す（--project で単一に絞れる）。

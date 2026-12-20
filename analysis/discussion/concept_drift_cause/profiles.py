@@ -11,8 +11,8 @@ import logging
 import numpy as np
 import pandas as pd
 
-from src.analysis.preliminary_analysis.concept_drift_cause.io.ig_store import feature_columns
-from src.analysis.preliminary_analysis.concept_drift_cause.utils import constants
+from analysis.discussion.concept_drift_cause.ig_store import feature_columns
+from analysis.discussion.concept_drift_cause import constants
 
 # 特徴量の列は ig_daily の表から取る（リポジトリごとに違う。pretrained_encoders/design.md §16.4。2026-12-16）
 

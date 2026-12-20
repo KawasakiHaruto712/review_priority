@@ -10,8 +10,8 @@ from collections import defaultdict
 from dataclasses import dataclass
 from datetime import datetime
 
-from src.analysis.preliminary_analysis.pretrained_encoders.dataset.record_builder import Record, day_of
-from src.analysis.preliminary_analysis.pretrained_encoders.utils import constants
+from src.features.record_builder import Record, day_of
+from src.common import settings as constants
 
 
 @dataclass

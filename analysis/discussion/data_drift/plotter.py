@@ -18,8 +18,8 @@ import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 
-from src.analysis.preliminary_analysis.data_drift.utils import constants  # noqa: E402
-from src.analysis.preliminary_analysis.lookback_window.visualization._fonts import configure_japanese_font  # noqa: E402
+from analysis.discussion.data_drift import constants  # noqa: E402
+from src.common.fonts import configure_japanese_font  # noqa: E402
 
 
 def configure() -> None:

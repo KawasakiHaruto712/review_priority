@@ -11,7 +11,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from src.analysis.preliminary_analysis.baseline_comparison import constants as C
+from analysis.preliminary.baseline_comparison import constants as C
 
 logger = logging.getLogger(__name__)
 
@@ -34,7 +34,7 @@ def row_window(label: str) -> str:
 
 def selected_windows(projects: list[str]) -> dict[str, int | None]:
     """④ の窓長（日）：手で書いた WINDOW_DAYS_POSW があればそれ、なければ selected_window.json（精度の表と同じ決まり。§8.2）。"""
-    from src.analysis.preliminary_analysis.concept_drift_detection.utils import constants as cdd
+    from analysis.rq1.concept_drift_detection import constants as cdd
     sel = cdd.selected_window_posw()
     return {p: (cdd.WINDOW_DAYS_POSW.get(p) or sel.get(p)) for p in projects}
 
@@ -224,7 +224,7 @@ def plot_project(project: str, rows: dict[str, dict[str, pd.Series]], metric: st
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
-    from src.analysis.preliminary_analysis.lookback_window.visualization._fonts import configure_japanese_font
+    from src.common.fonts import configure_japanese_font
     brf, tf = rows.get(ROW_BRF, {}), rows.get(ROW_TF, {})
     vs = [v for v in brf if v in tf]
     if not vs:

@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from src.analysis.preliminary_analysis.concept_drift_detection.evaluation.drift_matrix import MatrixResult
+from analysis.rq1.concept_drift_detection.drift_matrix import MatrixResult
 
 
 def positions_at_distance(value: np.ndarray, d: int) -> list[tuple[int, float]]:

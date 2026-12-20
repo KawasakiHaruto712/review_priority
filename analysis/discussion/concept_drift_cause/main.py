@@ -1,9 +1,9 @@
 """特徴量の寄与度分析：精度変動の原因をモデル側から説明する（concept_drift_cause / design.md）。
 
 実行:
-    python -m src.analysis.preliminary_analysis.concept_drift_cause.main --mode compute
-    python -m src.analysis.preliminary_analysis.concept_drift_cause.main --mode extract
-    python -m src.analysis.preliminary_analysis.concept_drift_cause.main --mode plot
+    python -m analysis.discussion.concept_drift_cause.main --mode compute
+    python -m analysis.discussion.concept_drift_cause.main --mode extract
+    python -m analysis.discussion.concept_drift_cause.main --mode plot
     python -m ...main --mode compute --project keystone            # 1 プロジェクトだけ
 
   対象セルは constants.IG_TARGETS（距離と位置の直積。"all" 可）。CLI で上書きできる。
@@ -27,23 +27,24 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from src.analysis.background_problem.common.data_loader import load_changes, load_release_dates
-from src.analysis.preliminary_analysis.concept_drift_cause.attribution import integrated_gradients as ig
-from src.analysis.preliminary_analysis.concept_drift_cause.attribution import sampling
-from src.analysis.preliminary_analysis.concept_drift_cause.extraction import tables
-from src.analysis.preliminary_analysis.concept_drift_cause.io import ig_store
-from src.analysis.preliminary_analysis.concept_drift_cause.utils import constants
-from src.analysis.preliminary_analysis.concept_drift_cause.visualization import plotter, profiles
-from src.analysis.preliminary_analysis.concept_drift_detection.dataset import binning
-from src.analysis.preliminary_analysis.concept_drift_detection.io import probe_store, result_writer
-from src.analysis.preliminary_analysis.concept_drift_detection.utils import constants as detection
-from src.analysis.preliminary_analysis.pretrained_encoders.dataset import record_builder, set_builder
-from src.analysis.preliminary_analysis.pretrained_encoders.features import feature_builder
-from src.analysis.preliminary_analysis.pretrained_encoders.io import store
-from src.analysis.preliminary_analysis.pretrained_encoders.model import set_transformer as st
-from src.analysis.preliminary_analysis.pretrained_encoders.features.feature_set import model_features
-from src.analysis.preliminary_analysis.pretrained_encoders.utils import variant
-from src.utils.bot_detection import BotDetector, host_of
+from src.common.data_loader import load_changes, load_release_dates
+from analysis.discussion.concept_drift_cause import integrated_gradients as ig
+from analysis.discussion.concept_drift_cause import sampling
+from analysis.discussion.concept_drift_cause import tables
+from analysis.discussion.concept_drift_cause import ig_store
+from analysis.discussion.concept_drift_cause import constants
+from analysis.discussion.concept_drift_cause import plotter, profiles
+from analysis.rq1.concept_drift_detection import binning
+from analysis.rq1.concept_drift_detection import probe_store, result_writer
+from analysis.rq1.concept_drift_detection import constants as detection
+from src.features import record_builder
+from src.model import set_builder
+from src.features import feature_builder
+from src.model import store
+from src.model import set_transformer as st
+from src.features.feature_set import model_features
+from src.model import variant
+from src.common.bot_detection import BotDetector, host_of
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s",
                     stream=sys.stdout)
@@ -210,7 +211,7 @@ def compute_version(project: str, version: str, spec: dict, *, feat_table, rel_d
     logger.info(f"--- {project} {version}（サイクル {cs_R.date()}〜{ce_R.date()} / "
                 f"レコード生成 {rec_start.date()} から / 距離 {len(distances)} × 位置 {len(target_pos)}）---")
     # 2026-10-18 改めた：feature_table の評価期間の表から、距離×時期行列の分析と同じ範囲を切り出す（design.md §0）
-    from src.analysis.preliminary_analysis.feature_table.build.sets import day_sets_from_table
+    from src.features.sets import day_sets_from_table
     features = model_features(project)   # そのリポジトリの一覧（load_pretrained で保存の並びと同じことを確かめ済み。§16.4）
     day_sets = {s.t.date(): s for s in day_sets_from_table(feat_table, rec_start, ce_R, features=features,
                                                              max_set_size=detection.MAX_SET_SIZE)}
@@ -341,7 +342,7 @@ def compute(projects=None, versions=None, all_versions: bool = False,
         device = st.resolve_device()
         encoders, scaler = _resolve_encoders(project, device)
         # 特徴量は feature_table の評価期間の表から読む（なければ作り、指紋が違えば止める。feature_table/design.md §2.6）
-        from src.analysis.preliminary_analysis.feature_table.build import ensure_table
+        from src.features.table import ensure_table
         feat_table = ensure_table(project, "eval", rel_df=rel_df)
         for version, spec in spec_by_version.items():
             compute_version(project, version, spec, feat_table=feat_table, rel_df=rel_df,

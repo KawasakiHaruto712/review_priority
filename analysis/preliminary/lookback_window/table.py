@@ -18,9 +18,9 @@ import pandas as pd
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 
-from src.analysis.preliminary_analysis.lookback_window.io import result_io  # noqa: E402
-from src.analysis.preliminary_analysis.lookback_window.utils import constants  # noqa: E402
-from src.analysis.preliminary_analysis.lookback_window.visualization._fonts import configure_japanese_font  # noqa: E402
+from analysis.preliminary.lookback_window import result_io  # noqa: E402
+from analysis.preliminary.lookback_window import constants  # noqa: E402
+from src.common.fonts import configure_japanese_font  # noqa: E402
 
 configure_japanese_font()
 

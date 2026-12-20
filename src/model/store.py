@@ -13,9 +13,10 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from src.analysis.preliminary_analysis.pretrained_encoders.features.feature_set import model_features
-from src.analysis.preliminary_analysis.pretrained_encoders.model import set_transformer as st
-from src.analysis.preliminary_analysis.pretrained_encoders.utils import constants, variant
+from src.features.feature_set import model_features
+from src.model import set_transformer as st
+from src.common import settings as constants
+from src.model import variant
 
 
 def _cutoff_dir(project: str, cutoff: str) -> Path:
@@ -78,7 +79,7 @@ def check_feature_names(config: dict, project: str, cutoff: str) -> None:
         raise FeatureMismatchError(
             f"[{project} cutoff={cutoff}] 保存したエンコーダの特徴量（{len(saved)} 個）が今の一覧（{len(now)} 個）と違います"
             f"（保存にだけある: {only_saved}、今にだけある: {only_now}{'、並びが違う' if not only_saved and not only_now else ''}）。"
-            f"事前学習を作り直してください：python3 -m src.analysis.preliminary_analysis.pretrained_encoders.build_encoders "
+            f"事前学習を作り直してください：python3 -m src.model.build_encoders "
             f"--project {project}（古いエンコーダは別の場所へ退避してから）")
 
 
@@ -94,7 +95,7 @@ def check_finite_weights(encoder, head, scaler, project: str, cutoff: str, seed_
     if bad:
         raise NonFiniteWeightsError(
             f"[{project} cutoff={cutoff} seed{seed_idx}] 保存したエンコーダに NaN・無限大があります（{len(bad)} か所：{bad[:5]}）。"
-            f"事前学習を作り直してください：python3 -m src.analysis.preliminary_analysis.pretrained_encoders.build_encoders "
+            f"事前学習を作り直してください：python3 -m src.model.build_encoders "
             f"--project {project}（古いエンコーダは別の場所へ退避してから）")
 
 

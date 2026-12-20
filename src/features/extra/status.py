@@ -16,10 +16,10 @@ from datetime import datetime, timedelta
 
 import numpy as np
 
-from src.analysis.preliminary_analysis.pretrained_encoders.features.extra import repo_rules
-from src.analysis.preliminary_analysis.pretrained_encoders.features.extra.common import (
+from src.features.extra import repo_rules
+from src.features.extra.common import (
     ChangeFacts, MessageFact, RevisionFact)
-from src.analysis.preliminary_analysis.pretrained_encoders.features.extra.index import CoreIndex
+from src.features.extra.index import CoreIndex
 
 MISSING = -1.0   # 版がないなど、代わりの値も出せないとき（レコードでは起きない。§12.4・§13.2）
 MISSING_RATE = 0.5   # 割合の代わりの値（§13.2）

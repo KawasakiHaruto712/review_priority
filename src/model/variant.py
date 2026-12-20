@@ -15,7 +15,7 @@ import argparse
 import logging
 from pathlib import Path
 
-from src.analysis.preliminary_analysis.pretrained_encoders.utils import constants
+from src.common import settings as constants
 
 logger = logging.getLogger(__name__)
 

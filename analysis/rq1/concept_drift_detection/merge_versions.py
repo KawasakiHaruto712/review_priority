@@ -11,7 +11,7 @@ from collections import defaultdict
 import numpy as np
 import pandas as pd
 
-from src.analysis.preliminary_analysis.concept_drift_detection.evaluation.drift_matrix import (
+from analysis.rq1.concept_drift_detection.drift_matrix import (
     MatrixResult, _cell_agg, _empty_matrix, _seed_day_means,
 )
 
