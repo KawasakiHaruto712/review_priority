@@ -14,7 +14,7 @@ from typing import Any, Dict, Set, Tuple
 
 import yaml
 
-from src.config.path import DEFAULT_CONFIG
+from src.common.path import DEFAULT_CONFIG
 
 logger = logging.getLogger(__name__)
 

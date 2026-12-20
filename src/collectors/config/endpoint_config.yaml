@@ -118,7 +118,7 @@ retry:
 # ストレージ設定
 storage:
   # 出力ディレクトリ
-  output_dir: data/openstack_collected  # dataディレクトリ配下に保存（既存のopenstackディレクトリとは別）
+  output_dir: data/raw/collected  # dataディレクトリ配下に保存（2026-12-21 まで data/openstack_collected）
   
   # 保存形式
   formats:

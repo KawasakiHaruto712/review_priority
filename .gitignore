@@ -1,14 +1,18 @@
 data
-paper
+# 論文と発表資料（会議ごと。2026-12-21 に paper/ から替えた）
+writing
 .vscode
 tests
 src/review_priority.egg-info
 .env
-# AI への引き継ぎのメモ（本人の判断で追跡しない。2026-10-15）
-docs/HANDOFF.md
+# AI への引き継ぎのメモ・設計書（本人の判断で追跡しない。HANDOFF は 2026-10-15、設計書は 2026-12-21 から docs/design/）
+docs
 AGENTS.md
 CLAUDE.md
 
 *.pyc
 # 収集・解析の実行ログ（巨大になるため追跡しない）
 *.log
+logs
+# テストの網羅率の記録
+.coverage

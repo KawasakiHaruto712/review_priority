@@ -19,7 +19,7 @@ import requests
 from src.collectors.config.collector_config import CollectorConfig
 from src.collectors.base.base_api_client import BaseAPIClient
 from src.collectors.base.retry_handler import RetryConfig, ServerDeadlineExceeded
-from src.utils.constants import GERRIT_PROJECTS
+from src.common.collect_targets import GERRIT_PROJECTS
 
 # n=1 でも通らなかったときだけ待って投げ直す間隔（秒）。この先の復旧処理が重いので、
 # 一時的な混雑ならここで回復させる。n>1 のうちは待たずに n を下げる方が速い。

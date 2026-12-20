@@ -2,10 +2,10 @@
 
 収集済みの各版（パッチセット）の**ファイルの中身**を、git で手元に揃える。
 コードの情報から作る特徴量（コードの塊・複雑度・ネストの深さ・メソッドの追加／削除／変更）の材料になる。
-**特徴量は作らない**（定義は [pretrained_encoders/design.md](../../analysis/preliminary_analysis/pretrained_encoders/design.md) §13 の担当）。
+**特徴量は作らない**（定義は `docs/design/pretrained_encoders.md` §13 の担当。計算は `src/features/code/`）。
 
-- 詳しい仕様は [design.md](./design.md)。用語は **Change**（版＝パッチセット 1 つ）。
-- 取る版は、**収集済みの JSON（`data/openstack_collected/<リポジトリ>/changes/`）にある版だけ**（6 件で約 173 万本。全件。標本はとらない）。
+- 詳しい仕様は `docs/design/change_contents.md`（git の外。下の「design.md §」はこの設計書のこと）。用語は **Change**（版＝パッチセット 1 つ）。
+- 取る版は、**収集済みの JSON（`data/raw/collected/<リポジトリ>/changes/`）にある版だけ**（6 件で約 173 万本。全件。標本はとらない）。
 - 取り方は git だけ。Gerrit が版ごとに作る ref（`refs/changes/<下 2 桁>/<Change の番号>/<版の番号>`）を、同じ名前のまま手元のベアリポジトリに置く。
 
 ## 前提
@@ -30,7 +30,7 @@ python -m src.collectors.change_contents.main --out <出力先> --verify-only
 
 - `--out`：出力先のフォルダ（必須）。置き場所は git に書かず、ここで渡す。
 - `--repos`：対象（既定は 6 件。`qtbase qtcreator qtdeclarative wikimedia_mediawiki_core go typo3_cms`）。
-- `--src`：収集済みの JSON の場所（既定 `data/openstack_collected`）。
+- `--src`：収集済みの JSON の場所（既定 `data/raw/collected`）。
 - `--workers`：JSON を読むプロセスの数（リポジトリごと。既定 3）。
 - 止まったり失敗したりしても、**同じコマンドをもう一度動かせば続きから取る**（手元にある ref は取らない）。
 - 本番の前に、小さいリポジトリ（typo3_cms か go）で試して、1 かたまりの秒数と大きさを測る（design.md §6）。
@@ -112,7 +112,7 @@ python -m src.collectors.change_contents.automerge --out <出力先> --verify-on
 ```
 
 - `<出力先>` は上の収集と同じ（`<リポジトリ>.git` があること）。収集した版のリポジトリには書き込まない（`automerge_<リポジトリ>.git` から代わりの置き場として読むだけ）。
-- 間隔は 1 回ごとに 1 秒、Wikimedia だけ 8 秒（`src/utils/constants.py` の `GERRIT_PROJECTS`）。取得先どうしは並べ、Qt の 3 件は順番に回す。
+- 間隔は 1 回ごとに 1 秒、Wikimedia だけ 8 秒（`src/common/collect_targets.py` の `GERRIT_PROJECTS`）。取得先どうしは並べ、Qt の 3 件は順番に回す。
 - 取るのは約 3.8 万ファイル。全体で 1 日強（Wikimedia で決まる）。
 - 出力：`automerge_targets_<リポジトリ>.csv`（表）・`automerge_raw_<リポジトリ>.jsonl.gz`（Gerrit の答え）・`automerge_log.csv`（問い合わせごと）・
   `automerge_failures.csv`（失敗の追記）・`automerge_missing.csv`（作れない版と理由）・`summary.json` の `automerge` の項目。

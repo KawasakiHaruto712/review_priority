@@ -26,14 +26,14 @@ from datetime import datetime, timezone
 import pandas as pd
 
 from src.collectors.release_tags_collector import PROJECT_INTERVAL, _parse, _session, merge_into_csv
-from src.config.path import DEFAULT_DATA_DIR
-from src.utils.constants import GERRIT_PROJECTS, RELEASE_TAG_TARGETS
+from src.common.path import RAW_DIR
+from src.common.collect_targets import GERRIT_PROJECTS, RELEASE_TAG_TARGETS
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s",
                     stream=sys.stdout)
 logger = logging.getLogger(__name__)
 
-OUTPUT_CSV = DEFAULT_DATA_DIR / "openstack_collected" / "main_branches.csv"
+OUTPUT_CSV = RAW_DIR / "collected" / "main_branches.csv"
 COLUMNS = ["project", "branch", "kind", "until", "source", "note", "fetched_at"]
 HEADS_PREFIX = "refs/heads/"
 

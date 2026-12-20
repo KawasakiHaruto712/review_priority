@@ -1,0 +1,175 @@
+"""data_drift（特徴量別の分布）の実行の入口（design.md §3〜§6）。
+
+モード:
+  --mode run（既定） : 評価期間の表を読み、評価日 × 行ごとに比べて保存し、図を描く
+  --mode plot        : 保存済みの cells.csv・class_counts.csv から図だけ描き直す
+  --kind             : time_distance（時間的な距離。今はこれだけ）
+  2026-12-21：特徴空間上の距離（--kind feature_distance）と、時間と比べる折れ線（--mode compare）は、
+  読む先の分析（feature_space_window）を消したので一緒に消した（構成の一新の決めたこと A）。
+
+図：格子一覧は全セル（行を固定したもの・評価時期を固定したもの）。個別セル図は --cells で指定したセルだけ（例 --cells d0-p8 d20-p8）。
+寄与度分析の範囲（IG_TARGETS）が決まったら、そのセルを既定にする（design.md §5）。
+
+実行（2026-10-22：run は --variant 必須。posw ＝ 重みあり版の出力は data_drift/posw/ の下。design.md §10.1）:
+    python3 -m analysis.discussion.data_drift.main --variant posw
+    python3 -m analysis.discussion.data_drift.main --mode plot             # 省略時は重みあり版
+"""
+from __future__ import annotations
+
+import argparse
+import logging
+import sys
+
+import numpy as np
+import pandas as pd
+
+from src.common.data_loader import load_release_dates
+from analysis.discussion.data_drift import writer
+from analysis.discussion.data_drift import time_distance
+from analysis.discussion.data_drift.aggregate import to_cells
+from analysis.discussion.data_drift.runner import run_version
+from analysis.discussion.data_drift import constants, parallel
+from analysis.discussion.data_drift import plotter
+from src.features.feature_set import model_features
+from src.common import settings as pre
+from src.model import variant
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s", stream=sys.stdout)
+logger = logging.getLogger(__name__)
+
+PAIRINGS = {time_distance.KIND: time_distance}      # 時間的な距離（2026-12-21：特徴空間上の距離は消した）
+
+
+ACC_METRICS = ("recall@pos", "auc", "f1_plugin")   # 題の 2 行目に出す精度（この順。design.md §5。2026-10-21 改めた：旧版は AUC だけ）
+# （2026-10-22：f1_plugin を足した。表がなければ題から外れ、表はあるのにセルがなければ「—」。design.md §10.1）
+
+
+def _auc_lookup(project: str, version: str, kind: str = time_distance.KIND):
+    """同じセルの精度表の recall@pos と AUC を返す関数 get(r, p) -> {指標: 値 or None}。どちらの表もなければ None。
+    concept_drift_detection の精度表（パスは部品の accuracy_path）。"""
+    tables = {}
+    for metric in ACC_METRICS:
+        path = PAIRINGS[kind].accuracy_path(project, version, metric)
+        if path.exists():
+            tables[metric] = pd.read_csv(path, index_col=0)
+        else:
+            logger.warning(f"[{project} {version}] 精度表の {metric} がありません（{path}）。題は「—」にします")
+    if not tables:
+        return None
+
+    def get(r, p):
+        out = {}
+        for metric, m in tables.items():
+            try:
+                v = m.loc[f"d{r}", f"p{p}"]
+                out[metric] = float(v) if pd.notna(v) else None
+            except KeyError:
+                out[metric] = None
+        return out
+    return get
+
+
+def run(kind: str, project: str, versions: list[str]) -> None:
+    from src.features.table import ensure_table
+    from src.features.sets import day_sets_from_table
+
+    rel_df = load_release_dates()
+    features = model_features(project)   # そのリポジトリの一覧（pretrained_encoders/design.md §16.4。2026-12-16）
+    table = ensure_table(project, "eval", rel_df=rel_df)
+    mod = PAIRINGS[kind]
+    meta = {}
+    for v in versions:
+        try:
+            pairing = mod.for_version(rel_df, project, v)
+        except ValueError as e:
+            logger.warning(f"スキップ [{project} {v}]: {e}")
+            continue
+        day_sets = {s.t.date(): s for s in day_sets_from_table(table, pairing.record_start, pairing.ce_R,
+                                                                 features=features, max_set_size=pre.MAX_SET_SIZE)}
+        logger.info(f"--- {project} {v}：段数 {pairing.rows}・窓長 {pairing.window}・刻み {pairing.step}・日の集合 {len(day_sets)}")
+        daily, counts = run_version(day_sets, pairing, features)
+        cells = to_cells(daily)
+        logger.info(f"保存: {writer.save(kind, project, v, daily, cells, counts)}（評価日ごと {len(daily)} 行）")
+        meta[v] = {"window": pairing.window, "step": pairing.step, "rows": pairing.rows}
+    writer.save_run_meta(kind, project, meta, constants.GROUPS)
+
+
+def _parse_cells(cells: list[str] | None) -> list[tuple[int, int]]:
+    out = []
+    for c in cells or []:
+        d, p = c.lower().replace("d", "").split("-p")
+        out.append((int(d), int(p)))
+    return out
+
+
+def draw(kind: str, project: str, versions: list[str], cells_arg: list[str] | None, groups) -> None:
+    plotter.configure()
+    # ~~row_label = PAIRINGS[kind].ROW_LABEL~~ 2026-10-24 改めた（design.md §10.2）：論文の言葉（時間的な距離 d／特徴空間上の距離 d）
+    row_label = constants.ROW_DISPLAY[kind]
+    for v in versions:
+        try:
+            cells = writer.load(kind, project, v, "cells")
+            counts = writer.load(kind, project, v, "class_counts")
+        except FileNotFoundError:
+            logger.warning(f"結果がないのでスキップ: {project} {v}")
+            continue
+        aucs = _auc_lookup(project, v, kind)
+        fig_dir = writer.version_dir(kind, project, v) / "figures"
+        rows = sorted(cells["row"].unique().tolist())
+        # 2026-10-24（§10.2）：評価時期は図の向き（初期 → 後期 ＝ 保存物の番号の大きい順）に並べ、ファイル名も図の番号にする
+        n_cols = int(counts["position"].max()) + 1
+        positions = sorted(cells["position"].unique().tolist(), reverse=True)
+        for g in groups:
+            for r in rows:
+                plotter.plot_grid(cells, counts, aucs, project, v, row_label, g, fixed="row", fixed_value=r,
+                                  panel_values=positions, out_path=fig_dir / "grid" / g / f"row{r}.png", n_cols=n_cols)
+            for p in positions:
+                q = plotter.disp_position(p, n_cols)
+                plotter.plot_grid(cells, counts, aucs, project, v, row_label, g, fixed="position", fixed_value=p,
+                                  panel_values=rows, out_path=fig_dir / "grid" / g / f"position{q}.png", n_cols=n_cols)
+            for r, p in _parse_cells(cells_arg):          # --cells は保存物の番号で指定する（今までどおり）
+                accs = aucs(r, p) if aucs else None
+                q = plotter.disp_position(p, n_cols)
+                plotter.plot_cell(cells, project, v, row_label, r, p, g, plotter.cell_info(counts, r, p), accs,
+                                  fig_dir / "cell" / g / f"d{r}_p{q}.png", n_cols=n_cols)
+        logger.info(f"図: {fig_dir}")
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description="data_drift：特徴量別の分布（データのずれの確認）")
+    ap.add_argument("--mode", choices=["run", "plot"], default="run")
+    ap.add_argument("--kind", choices=list(PAIRINGS), default=time_distance.KIND)
+    ap.add_argument("--project", default=None, help="対象（未指定・'all' なら PROJECTS の 6 件を順に）")
+    ap.add_argument("--versions", nargs="*", default=None, help="対象の版（既定は 5 版）")
+    ap.add_argument("--cells", nargs="*", default=None, help="個別セル図を描くセル（例 d0-p8 d20-p8）")
+    ap.add_argument("--groups", nargs="*", default=list(constants.GROUPS), help="描く群（all pos neg）")
+    ap.add_argument("--workers", type=int, default=None,
+                    help="リポジトリを並べて回す数（既定：CUDA が使える機械なら CPU の上限まで最大 6、Mac などは 1。§6）")
+    variant.add_argument(ap)
+    args = ap.parse_args()
+    # 2026-10-22：run は --variant 必須（上書きを防ぐ）。plot は省略すると重みあり版（design.md §10.1）。
+    # 読み先（精度表）と出力先を、版の種類に合わせて切り替える
+    from analysis.rq1.concept_drift_detection import constants as det
+    v = variant.apply(variant.resolve(args.variant, writing=(args.mode == "run")), constants, det)
+    projects = list(pre.PROJECTS) if args.project in (None, "all") else [args.project]
+    if args.mode == "run":      # GPU を使わないので CPU だけで並べる数を決める（design.md §6。2026-10-21）
+        w, _frac = parallel.decide(len(projects), use_gpu=False, workers=args.workers)
+        if w > 1:
+            child = ["--mode", "run", "--kind", args.kind, "--variant", v, "--groups", *args.groups]
+            if args.versions:
+                child += ["--versions", *args.versions]
+            if args.cells:
+                child += ["--cells", *args.cells]
+            failed = parallel.run_children("analysis.discussion.data_drift.main", projects, child, w, None,
+                                           variant.log_name(f"data_drift_{args.kind}", v))
+            sys.exit(1 if failed else 0)
+    for project in projects:
+        versions = args.versions or list(pre.project_config(project)["versions"])
+        logger.info(f"===== {args.kind} {project}（{len(versions)} 版）=====")
+        if args.mode == "run":
+            run(args.kind, project, versions)
+        draw(args.kind, project, versions, args.cells, args.groups)
+
+
+if __name__ == "__main__":
+    main()

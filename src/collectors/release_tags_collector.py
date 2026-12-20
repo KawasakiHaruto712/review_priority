@@ -40,14 +40,14 @@ import pandas as pd
 import requests
 from dotenv import load_dotenv
 
-from src.config.path import DEFAULT_DATA_DIR
-from src.utils.constants import GERRIT_PROJECTS, RELEASE_TAG_TARGETS
+from src.common.path import RAW_DIR
+from src.common.collect_targets import GERRIT_PROJECTS, RELEASE_TAG_TARGETS
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s",
                     stream=sys.stdout)
 logger = logging.getLogger(__name__)
 
-OUTPUT_CSV = DEFAULT_DATA_DIR / "openstack_collected" / "major_releases_summary.csv"
+OUTPUT_CSV = RAW_DIR / "collected" / "major_releases_summary.csv"
 # major_release_storage.py の表と同じ列（series はサイクル名で、タグから取る版には無いので空）
 COLUMNS = ["project", "series", "version", "release_date", "status", "yaml_url"]
 PAGE = 1000

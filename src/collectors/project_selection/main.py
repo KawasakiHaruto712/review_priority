@@ -33,13 +33,13 @@ from src.collectors.project_selection import hosts as hosts_module
 from src.collectors.project_selection import local_counts, metrics as metrics_module
 from src.collectors.project_selection import parallel as parallel_module
 from src.collectors.project_selection import ranking as ranking_module
-from src.config.path import DEFAULT_DATA_DIR
-from src.utils.bot_detection import BotDetector, host_of
-from src.utils.constants import END_DATE
+from src.common.path import RESULTS_DIR
+from src.common.bot_detection import BotDetector, host_of
+from src.common.collect_targets import END_DATE
 
 logger = logging.getLogger(__name__)
 
-OUTPUT_DIR = DEFAULT_DATA_DIR / "project_selection"
+OUTPUT_DIR = RESULTS_DIR / "project_selection"
 
 # 選定に使う期間（design.md §3.5）。作成日がこの範囲の Change を数える。
 # 2026-10-12 に 2022-01-01〜2024-12-31 から 2023-01-01〜2025-12-31 に変えた（評価する約 5 版が収まるように）
@@ -454,7 +454,7 @@ def stage_fill(keys: List[str]) -> None:
     import os
     import time
     from src.collectors.change_collector import ChangeCollector
-    from src.utils.constants import GERRIT_PROJECTS, SELECTION_CANDIDATES
+    from src.common.collect_targets import GERRIT_PROJECTS, SELECTION_CANDIDATES
 
     by_path = {spec["base"].rstrip("/").removesuffix("/a"): h for h, spec in hosts_module.HOSTS.items()}
     collector = ChangeCollector()
@@ -552,7 +552,7 @@ def stage_verify(keys: List[str], workers_requested: int | None = None) -> None:
     欠損に気づけない。件数が大きく足りなければ、どこかで打ち切られている。
     ファイルは並列に読む（design.md §4.4）。
     """
-    from src.utils.constants import GERRIT_PROJECTS, SELECTION_CANDIDATES
+    from src.common.collect_targets import GERRIT_PROJECTS, SELECTION_CANDIDATES
     workers = _workers(workers_requested)
     ranking = {}
     with open(OUTPUT_DIR / "ranking_period.csv", encoding="utf-8") as f:
@@ -601,8 +601,8 @@ def stage_bots(directories: List[str]) -> None:
                ["directory", "identifier", "name", "created_changes",
                 "posted_messages", "judged_bot"])
     logger.info("judged_bot が False の上位アカウントを公式資料と照合し、"
-                "出どころの資料が見つかったものだけを src/config/bot_accounts.csv に追記してください"
-                "（src/utils/bot_detection.md §2.3・§2.5。README の表も同時に直す）")
+                "出どころの資料が見つかったものだけを src/common/bot_accounts.csv に追記してください"
+                "（docs/design/bot_detection.md §2.3・§2.5。README の表も同時に直す）")
 
 
 def stage_metrics(pairs: List[str], workers_requested: int | None = None) -> None:

@@ -77,7 +77,7 @@ class ChangesEndpoint(BaseAPIClient):
         変更リストを取得
 
         Args:
-            component: 保存キー（data/openstack_collected/<component>/）
+            component: 保存キー（data/raw/collected/<component>/）
             start_date: 開始日 (YYYY-MM-DD)
             end_date: 終了日 (YYYY-MM-DD)
             limit: 取得件数
