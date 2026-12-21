@@ -5,18 +5,19 @@
 #   SERVER_MEM_LIMIT=<メモリ。例 32g>
 # GPU は Docker では分けられないので、メモリだけ PyTorch の側で 1/4 に制限する（pretrained_encoders の CUDA_MEMORY_FRACTION）。
 services:
-  review_priority_v2:
+  review_priority:
     build:
       context: .
       dockerfile: Dockerfile.server
-    container_name: review_priority_v2
+    image: review_priority
+    container_name: review_priority
     tty: true
     volumes:
       - type: bind
         source: .
         target: /work
       - type: volume
-        source: packages_v2
+        source: packages
         target: /usr/local/lib/python3.12/site-packages
     cpus: ${SERVER_CPUS:?.env に SERVER_CPUS を書いてください}
     mem_limit: ${SERVER_MEM_LIMIT:?.env に SERVER_MEM_LIMIT を書いてください}
@@ -35,4 +36,6 @@ services:
               capabilities: [gpu]
 
 volumes:
-  packages_v2:
+  packages:
+    # 名前を決めておく（決めないと「プロジェクトの名前_packages」になる）
+    name: review_priority_packages
