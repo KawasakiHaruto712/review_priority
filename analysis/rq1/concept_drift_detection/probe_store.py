@@ -1,14 +1,13 @@
 """probe（線形ヘッドの重み）の保存・読み込み（design.md §6.7）。
 
-特徴量の寄与度分析（`concept_drift_cause`）が **距離×時期行列の分析と同じ probe** で Integrated Gradients を計算するため、
+特徴量の寄与度分析（`concept_drift_cause`）が **精度表と同じ probe** で Integrated Gradients を計算するため、
 学習した probe をすべて保存する。
 
-- **保存キーは `(project, 窓長, seed, 学習期間の末尾日)`** ＝ **版に依存しない**。
-  probe は学習期間の末尾日と窓長だけで決まるので、隣り合う版で範囲が重なる部分を重複させない。
-- **ファイルは `(project, 窓長, seed)` ごとに 1 つ**（`<project>/probes/w<窓長>/seed<k>.npz`）。
+- **保存キーは `(project, 窓長, cutoff, seed, 学習期間の末尾日)`**（2026-12-22 改めた。design.md §17.7）。
+  エンコーダが版ごとに違うので、同じ末尾日でも版（cutoff）が違えば別の probe になる。
+- **ファイルは `(project, 窓長, cutoff, seed)` ごとに 1 つ**（`<project>/probes/w<窓長>/cutoff_<cutoff>/seed<k>.npz`）。
   1 probe 1 ファイルにすると数万個の小さいファイルができ、読み書きが遅くなるため。
-- 1 probe は `nn.Linear(128, 1)` ＝ **129 個の数値**（重み 128 ＋ 切片 1）。
-  全 6 project で約 33,000 個・30 ファイル・約 17MB。
+- 1 probe は `nn.Linear(128, 1)` ＝ **129 個の数値**（重み 128 ＋ 切片 1）。全体で約 7.3 万個・約 38 MB の見込み。
 """
 from __future__ import annotations
 
@@ -24,12 +23,12 @@ _DATES = "train_end"     # npz 内のキー：学習期間の末尾日（ISO 文
 _WEIGHTS = "weights"     # npz 内のキー：(n, 129) ＝ 重み128 ＋ 切片1
 
 
-def probe_dir(root: Path, project: str, window_days: int) -> Path:
-    return Path(root) / project / "probes" / f"w{window_days}"
+def probe_dir(root: Path, project: str, window_days: int, cutoff: str) -> Path:
+    return Path(root) / project / "probes" / f"w{window_days}" / f"cutoff_{cutoff}"
 
 
-def probe_path(root: Path, project: str, window_days: int, seed_idx: int) -> Path:
-    return probe_dir(root, project, window_days) / f"seed{seed_idx}.npz"
+def probe_path(root: Path, project: str, window_days: int, cutoff: str, seed_idx: int) -> Path:
+    return probe_dir(root, project, window_days, cutoff) / f"seed{seed_idx}.npz"
 
 
 def head_to_vector(head) -> np.ndarray:
@@ -43,16 +42,13 @@ def head_to_vector(head) -> np.ndarray:
 
 
 class ProbeStore:
-    """1 プロジェクト・1 窓長ぶんの probe を集めて、seed ごとの npz にまとめて書き出す。
+    """1 プロジェクト・1 窓長・1 cutoff（＝ 1 版）ぶんの probe を集めて、seed ごとの npz にまとめて書き出す。"""
 
-    版をまたいで同じ末尾日の probe が再学習されても、**先に入ったものだけを残す**
-    （probe は版に依存しないので中身は同じ）。
-    """
-
-    def __init__(self, root: Path, project: str, window_days: int):
+    def __init__(self, root: Path, project: str, window_days: int, cutoff: str):
         self.root = Path(root)
         self.project = project
         self.window_days = int(window_days)
+        self.cutoff = str(cutoff)
         self._by_seed: dict[int, dict[str, np.ndarray]] = {}
         self._disabled = False   # 線形ヘッド以外だったら保存を諦める（本体は止めない）
 
@@ -72,7 +68,7 @@ class ProbeStore:
                                f"特徴量の寄与度分析を動かすには HEAD_TYPE='linear' で回し直してください。")
 
     def sink(self):
-        """`drift_matrix.build_matrices(probe_sink=...)` に渡す関数を返す。"""
+        """`daily_table.build_daily(probe_sink=...)` に渡す関数を返す。"""
         return self.add
 
     @property
@@ -81,11 +77,11 @@ class ProbeStore:
 
     def save(self) -> list[Path]:
         """seed ごとに npz を書く。既存ファイルがあれば**併合**する（部分実行に対応）。"""
-        out_dir = probe_dir(self.root, self.project, self.window_days)
+        out_dir = probe_dir(self.root, self.project, self.window_days, self.cutoff)
         out_dir.mkdir(parents=True, exist_ok=True)
         paths = []
         for seed_idx, bucket in sorted(self._by_seed.items()):
-            path = probe_path(self.root, self.project, self.window_days, seed_idx)
+            path = probe_path(self.root, self.project, self.window_days, self.cutoff, seed_idx)
             merged = dict(_read_raw(path))       # 既存 → 新規で上書き
             merged.update(bucket)
             keys = sorted(merged)
@@ -107,7 +103,7 @@ def _read_raw(path: Path) -> dict[str, np.ndarray]:
         return {str(k): w for k, w in zip(z[_DATES], z[_WEIGHTS])}
 
 
-def load_probes(root: Path, project: str, window_days: int, seed_idx: int) -> dict[date, np.ndarray]:
+def load_probes(root: Path, project: str, window_days: int, cutoff: str, seed_idx: int) -> dict[date, np.ndarray]:
     """保存済み probe を {学習期間の末尾日 -> (129,)} で読む（特徴量の寄与度分析用）。"""
     return {date.fromisoformat(k): w for k, w in _read_raw(
-        probe_path(root, project, window_days, seed_idx)).items()}
+        probe_path(root, project, window_days, cutoff, seed_idx)).items()}

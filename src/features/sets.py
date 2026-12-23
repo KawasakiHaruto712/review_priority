@@ -35,6 +35,21 @@ def range_mask(tab: dict, pool_start: datetime | None, cycle_end: datetime | Non
     return np.isin(days, grid_days) & (tab["created"] <= np.datetime64(cycle_end, "us"))
 
 
+def day_sets_until(tab: dict, cycle_end: datetime, *, features: list[str], max_set_size: int | None = None) -> list[TSet]:
+    """表の始まり 〜 cycle_end の集合（版ごとの事前学習。design.md §7.1。2026-12-22）。
+
+    表の終わりより後の cycle_end は、足りないまま黙って使わないように止める。
+    """
+    if len(tab["t"]) == 0:
+        return []
+    first = tab["t"].min().astype("datetime64[D]").astype("datetime64[us]").tolist()
+    last = tab["t"].max().astype("datetime64[D]").astype("datetime64[us]").tolist()
+    if last.date() < cycle_end.date():
+        raise ValueError(f"表の最後の日（{last.date()}）が締め切り（{cycle_end.date()}）より前です。"
+                         f"事前学習の表を作り直してください（feature_table/design.md §7.1）")
+    return day_sets_from_table(tab, first, cycle_end, features=features, max_set_size=max_set_size)
+
+
 def day_sets_from_table(tab: dict, pool_start: datetime | None = None, cycle_end: datetime | None = None,
                         *, features: list[str], max_set_size: int | None = None) -> list[TSet]:
     """表の行を t の日付でまとめた集合（t 昇順）。集合の中は (t, 番号) の順（表の並びのまま）。特徴量は numpy の配列。

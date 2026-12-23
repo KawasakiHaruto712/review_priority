@@ -1,25 +1,27 @@
-"""図の描画（§5.10）。指標ごとに 2 枚。
-
-png には検定の情報（有意マーク・p値・変化点の印）は一切描かない（検定は json のみ）。
-図には指標名と軸の意味だけを書き、「良い向き」は記載しない。
+"""日単位の精度表の図（design.md §17.6）。見やすさを比べるための 3 種類：
+  1. raw     日ごとのマス（seed 中央値のまま）
+  2. smooth  ならしたマス（ならした面の値で同じマスを塗る）
+  3. contour ならした等高線
+どれも、1 周期ぶん（ずれ ＜ L_v）と 2 周期ぶん（すべてのずれ）を描く。リリースの境目（斜めの線）と 1 周期の線（d ＝ L_v）を引く。
+横軸 ＝ 周期の中の割合 u、縦軸 ＝ d ÷ L_v（下が d ＝ 0）。図の大きさは版によらず同じで、マスは 1 日ずつ。
 """
 from __future__ import annotations
 
 import logging
+from datetime import date
 from pathlib import Path
 
 import matplotlib
 matplotlib.use("Agg")  # 画面なしで保存
 import matplotlib.pyplot as plt
-from matplotlib import font_manager
+from matplotlib import font_manager, ticker
 import numpy as np
+import pandas as pd
 
-from analysis.rq1.concept_drift_detection.drift_matrix import MatrixResult
-from analysis.rq1.concept_drift_detection import constants
+from analysis.rq1.concept_drift_detection import constants, result_writer, smoothing
 
 logger = logging.getLogger(__name__)
 
-# 日本語ラベルが文字化けしないよう、利用可能な日本語フォントを選ぶ（無ければ既定のまま）
 _JP_FONT_CANDIDATES = [
     "Hiragino Sans", "Hiragino Kaku Gothic ProN", "YuGothic", "Yu Gothic",
     "Noto Sans CJK JP", "Noto Sans JP", "IPAexGothic", "TakaoGothic", "AppleGothic",
@@ -38,247 +40,84 @@ def _configure_japanese_font() -> None:
 
 _configure_japanese_font()
 
-# 色は「良い/悪い」で統一する（指標名の“良い向き”は文字では書かない）。
-# 良い=緑・悪い=赤。NDCG は大きいほど良い、MAE/RMSE は小さいほど良いので、
-# 小さいほど良い指標は colormap を反転して「良い端の色」を全指標でそろえる。
-# 大きいほど良い指標（NDCG・R²・F1・QWK、および二値分類指標）。残り（MAE/RMSE/誤差系）は小さいほど良い。
-_HIGHER_IS_BETTER = {"ndcg", "r2_log", "macro_f1", "micro_f1", "qwk",
-                     "mcc", "f1", "precision", "recall", "accuracy", "auc", "ap"}
-# 符号付き（バイアス）指標: 0 が中立、± どちらに振れても偏り。良い/悪いの一方向ではないので
-# 発散カラーマップ（0=白, +=赤, −=青）で「向きと大きさ」を表す。
-# 差分行列（"<指標>_diff" = probe − 汎用ヘッド）も符号付き（+=特化が効く/−=悪化。§8.3）。
-_SIGNED_METRICS = {"me_log"}
-_GOOD_BAD_CMAP = "RdYlGn"  # 0→赤(悪い) … 1→緑(良い)
-_SIGNED_CMAP = "coolwarm"  # −→青, 0→白, +→赤
-
-
-def _is_signed(metric: str) -> bool:
-    """符号付き指標（0中心・±両方向）か。差分行列 "*_diff" を含む。"""
-    return metric in _SIGNED_METRICS or metric.endswith("_diff")
-
-
-def _higher_is_better(metric: str) -> bool:
-    """大きいほど良い指標か。norm_rank（正規化順位）は小さいほど良い。それ以外（auc/map/mrr/
-    precision@k/recall@k/f1@k/precision/recall/f1）は大きいほど良い。"""
-    m = metric[:-5] if metric.endswith("_diff") else metric
-    return not m.startswith("norm_rank")
-
-
-def _cmap_for(metric: str) -> str:
-    """colormap を返す。符号付きは発散、良い=緑/悪い=赤（小さいほど良いは反転）。"""
-    if _is_signed(metric):
-        return _SIGNED_CMAP
-    return _GOOD_BAD_CMAP if _higher_is_better(metric) else _GOOD_BAD_CMAP + "_r"
-
-
-# 各指標の表示値域（ヒートマップのカラーバー範囲＝縦軸の範囲にも使う）。3 指標とも 0〜1（理論域いっぱい）。
-# 参考: ランダム予測時の平均（理論基準）は MAE≈0.333、RMSE≈0.408、NDCG@10≈0.5（n依存）。
-#   観測: MAE 0.197–0.332 / RMSE 0.252–0.403 / NDCG 0.519–0.829。
-_AXIS_RANGE = {
-    # 順位（0〜1 のサイズ非依存スケール）
-    "mae": (0.0, 1.0), "rmse": (0.0, 1.0), "ndcg": (0.0, 1.0),
-    # 回帰誤差（log10 時間。0=完全一致、1=10倍ズレ、2=100倍ズレ。上端は表示用の目安）
-    "mae_log": (0.0, 1.5), "rmse_log": (0.0, 1.5), "r2_log": (0.0, 1.0),
-    # 符号付きバイアス（log10 時間, 0 中心の対称。+=予測が長め / −=短め）
-    "me_log": (-1.0, 1.0),
-    # 分類（0〜1）
-    "macro_f1": (0.0, 1.0), "micro_f1": (0.0, 1.0), "qwk": (0.0, 1.0),
-    # 二値分類。mcc は本来 -1〜1 だが表示は 0〜1（負＝偶然以下は下端色）
-    "mcc": (0.0, 1.0), "f1": (0.0, 1.0), "precision": (0.0, 1.0),
-    "recall": (0.0, 1.0), "accuracy": (0.0, 1.0),
-    # しきい値フリー指標（主指標 AUC、補助 AP）
-    "auc": (0.0, 1.0), "ap": (0.0, 1.0),
-}
-_DEFAULT_RANGE = (0.0, 1.0)
-_DIFF_RANGE = (-0.3, 0.3)  # 差分行列（probe − 汎用）の表示域（0中心の対称）
-
-
-def _range_for(metric: str) -> tuple[float, float]:
-    if metric.endswith("_diff"):
-        return _DIFF_RANGE
-    return _AXIS_RANGE.get(metric, _DEFAULT_RANGE)
-
-
-# ── 図の表記（design.md §16。2026-10-24。図の表示だけを変え、計算・保存物は変えない） ──
-# 行の名前は論文の言葉（時間的な距離 d）。列は表示だけ入れ替える：表示の番号 p' ＝ (N_v − 1) − 保存物の p
-# （保存物は p0 ＝ リリース直前＝後期。図は左から p0 ＝ 初期 → 後期）。f1_plugin は図の中だけ F1-score と書く。
-ROW_AXIS_LABEL = "時間的な距離 d（d0 ＝ 直前）"
-TABLE_NAME = "時間的な距離 × 評価時期の精度表"
-COL_AXIS_LABEL = "評価時期 p（p0 ＝ リリース初期）"
-_PHASE_NAMES = ("初期", "中期", "後期")          # 3 × 3 のときだけ目盛りに添える
+CMAP = "RdYlGn"              # 良い＝緑・悪い＝赤（今までの図と同じ。§16）
+X_LABEL = "評価日の位置（0 ＝ 周期の始まり、1 ＝ リリース）"
+Y_LABEL = "時間的な距離（今回の周期の長さを 1 とする）"
+TABLE_NAME = "時間的な距離 × 評価日の精度表"
+KINDS = ("raw", "smooth", "contour")
+KIND_NOTE = {"raw": "日ごと", "smooth": "ならしたマス", "contour": "ならした等高線"}
 _METRIC_DISPLAY = {"f1_plugin": "F1-score"}
 
 
 def metric_label(metric: str) -> str:
-    """図に書く指標の名前（f1_plugin → F1-score。差分 *_diff は元の名前に _diff を付けたまま）。"""
-    base, diff = (metric[:-5], "_diff") if metric.endswith("_diff") else (metric, "")
-    return _METRIC_DISPLAY.get(base, base) + diff
+    """図に書く指標の名前（f1_plugin → F1-score）。"""
+    return _METRIC_DISPLAY.get(metric, metric)
 
 
-def display_cols(arr: np.ndarray) -> np.ndarray:
-    """列を表示の向きに並べ替える（[:, 表示の p'] ＝ [:, (N_v − 1) − p]）。1 次元なら要素を逆順にする。"""
-    a = np.asarray(arr)
-    return a[..., ::-1]
+def release_offsets(meta: dict) -> list[float]:
+    """リリースの境目の線 y ＝ u ＋ c の c（1 つ前 ＝ 0、2 つ前 ＝ L_{v−1} ÷ L_v、…。§17.4）。"""
+    cs, L = date.fromisoformat(meta["cycle_start"]), int(meta["cycle_days"])
+    return [(cs - date.fromisoformat(r)).days / L for r in meta["previous_releases"]]
 
 
-def col_ticklabels(ticks: list[int], n: int) -> list[str]:
-    """列の目盛り（表示の番号）。3 列のときは「p0（初期）」のように時期を添える。"""
-    if n == len(_PHASE_NAMES):
-        return [f"p{t}（{_PHASE_NAMES[t]}）" for t in ticks]
-    return [f"p{t}" for t in ticks]
+def _draw_lines(ax, meta: dict, top: float) -> None:
+    for c in release_offsets(meta):
+        if c < top:
+            ax.plot([0, 1], [c, c + 1], color="black", lw=1.2, ls="--", zorder=3)
+    if top > 1:
+        ax.axhline(1.0, color="black", lw=1.0, ls=":", zorder=3)
+    ax.set_xlim(0, 1)
+    ax.set_ylim(0, top)
 
 
-def plot_heatmap(result: MatrixResult, path: Path, dpi: int = 150) -> None:
-    """正方形ヒートマップ（縦=距離 d/滞留期間、横=位置 p、色=指標値）。
-
-    色は良い/悪いで統一（緑=良い・赤=悪い）。良い向きの“文字”は付けない。
-    """
+def plot_table(grid: np.ndarray, meta: dict, metric: str, kind: str, cycles: int, path: Path,
+               value_range: tuple[float, float] = constants.COLOR_RANGE) -> None:
+    """1 枚描く。grid は (ずれ d, 評価日) の値（raw は seed 中央値、smooth・contour はならした値）。"""
+    L = int(meta["cycle_days"])
+    g = np.ma.masked_invalid(np.asarray(grid, dtype=float)[:cycles * L])
+    vmin, vmax = value_range
+    fig, ax = plt.subplots(figsize=constants.FIGURE_SIZE)
+    if kind == "contour":
+        x, y = (np.arange(L) + 0.5) / L, (np.arange(len(g)) + 0.5) / L          # マスの中心
+        levels = ticker.MaxNLocator(constants.CONTOUR_LEVELS).tick_values(float(g.min()), float(g.max()))
+        im = ax.contourf(x, y, g, levels=levels, cmap=CMAP, vmin=vmin, vmax=vmax)
+        lines = ax.contour(x, y, g, levels=levels, colors="0.25", linewidths=0.6)
+        ax.clabel(lines, fontsize=7, fmt="%.3g")
+    else:
+        im = ax.pcolormesh(np.arange(L + 1) / L, np.arange(len(g) + 1) / L, g, cmap=CMAP, vmin=vmin, vmax=vmax,
+                           rasterized=True)
+        ax.set_facecolor("0.85")                                                  # 値のないマスは灰色
+    _draw_lines(ax, meta, float(cycles))
+    ax.set_xlabel(X_LABEL)
+    ax.set_ylabel(Y_LABEL)
+    ax.set_title(f"{meta['project']} {meta['version']}：{metric_label(metric)}（{TABLE_NAME}・{KIND_NOTE[kind]}）", fontsize=10)
+    fig.colorbar(im, ax=ax, label=metric_label(metric))
+    fig.text(0.01, 0.005, "破線：前のリリースの境目　点線：1 周期（d ＝ 周期の長さ）" if cycles > 1 else "破線：前のリリースの境目", fontsize=7)
+    fig.tight_layout(rect=(0, 0.02, 1, 1))
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    n = result.bin_count
-    fig, ax = plt.subplots(figsize=(6, 5))
-    # カラーバーの値域は指標ごとに固定（ランダム基準に基づく。_AXIS_RANGE 参照）。
-    # バージョン間で色が比較可能になる。
-    vmin, vmax = _range_for(result.metric)
-    value = display_cols(result.value)      # 2026-10-24：列を表示の向き（左＝初期）に並べ替える（§16）
-    day_std = None if result.day_std is None else display_cols(result.day_std)
-    im = ax.imshow(value, origin="lower", aspect="auto",
-                   cmap=_cmap_for(result.metric), vmin=vmin, vmax=vmax)
-    # 各セルの数値表示は既定オフ（26×26 では詰まって読みにくい）。constants で切替可。
-    # 2026-10-22：小さい表（重みあり版の 3 × 3）は常に数値を書き、「± 評価日の間の標準偏差」も添える（HEATMAP_SHOW_SPREAD で外せる。§15）
-    small = n <= constants.SMALL_GRID_MAX
-    if constants.HEATMAP_SHOW_CELL_VALUES or small:
-        for d in range(n):
-            for p in range(n):
-                v = value[d, p]
-                if np.isnan(v):
-                    continue
-                r, g, b, _ = im.cmap(im.norm(v))  # 表示色に一致
-                lum = 0.299 * r + 0.587 * g + 0.114 * b
-                text = constants.HEATMAP_VALUE_FMT.format(v)
-                sd = None if day_std is None else day_std[d, p]
-                if small and constants.HEATMAP_SHOW_SPREAD and sd is not None and not np.isnan(sd):
-                    text += f"\n±{sd:.2f}"
-                ax.text(p, d, text, ha="center", va="center",
-                        fontsize=11 if small else 6, color="black" if lum > 0.5 else "white")
-    # ~~ax.set_xlabel("評価時期 p（リリースの何段前を予測するか。p0 ＝ リリースの直前）")~~
-    # ~~ax.set_ylabel("時期のずれ d（学習期間を何段ずらすか。d0 ＝ 直近）")~~
-    # 2026-10-24 改めた（§16）：論文の言葉・列は表示の番号・F1-score・題から「行列」を外す
-    ax.set_xlabel(COL_AXIS_LABEL)
-    ax.set_ylabel(ROW_AXIS_LABEL)
-    _step = max(1, n // 13)  # ラベルが詰まらないよう間引く（26 なら 2 つおき）
-    _ticks = list(range(0, n, _step))
-    ax.set_xticks(_ticks); ax.set_xticklabels(col_ticklabels(_ticks, n), fontsize=9 if small else 7)
-    ax.set_yticks(_ticks); ax.set_yticklabels([f"d{t}" for t in _ticks], fontsize=9 if small else 7)
-    ax.set_title(f"{metric_label(result.metric)}（{TABLE_NAME}）")
-    fig.colorbar(im, ax=ax, label=metric_label(result.metric))
-    fig.tight_layout()
-    fig.savefig(path, dpi=dpi)
+    fig.savefig(path, dpi=constants.PLOT_DPI)
     plt.close(fig)
 
 
-def plot_position_lines(result: MatrixResult, path: Path, dpi: int = 150) -> None:
-    """距離固定の位置別折れ線（距離 d ごとに 1 本、横=位置 p、縦=指標値）。生の値のみ。"""
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    n = result.bin_count
-    fig, ax = plt.subplots(figsize=(6, 5))
-    positions = np.arange(n)
-    value = display_cols(result.value)      # 2026-10-24：列を表示の向きに（§16）
-    for d in range(n):
-        row = value[d]
-        if np.isnan(row).all():
-            continue
-        ax.plot(positions, row, marker="o", label=f"d={d}")
-    ax.set_xlabel(COL_AXIS_LABEL)
-    ax.set_ylabel(metric_label(result.metric))
-    ax.set_ylim(*_range_for(result.metric))  # 指標ごとに値域固定（_AXIS_RANGE。バージョン間で縦軸を比較可能に）
-    ax.set_xticks(positions); ax.set_xticklabels(col_ticklabels(list(range(n)), n))
-    ax.set_title(f"{metric_label(result.metric)}（{TABLE_NAME}：距離を固定した評価時期別）")
-    ax.legend(title=ROW_AXIS_LABEL, fontsize=8)
-    fig.tight_layout()
-    fig.savefig(path, dpi=dpi)
-    plt.close(fig)
-
-
-# ── 相対評価版（行列内で「最良セル=1」に正規化した別図） ───────────────
-# 従来図（実データ・固定スケール）とは別に追加で出す。行列内コントラスト重視。
-# 注意: 各行列を自分の最良で正規化するためバージョン間比較は不可。差はノイズを含むので過度に解釈しない。
-def _goodness(metric: str, value: np.ndarray) -> np.ndarray:
-    """「高いほど良い」に揃えた値（小さいほど良い指標＝norm_rank は 1-値）。"""
-    return value if _higher_is_better(metric) else 1.0 - value
-
-
-def _relative_matrix(result: MatrixResult) -> np.ndarray:
-    """行列内の最良セル=1 とした相対値（高いほど良い）。"""
-    g = _goodness(result.metric, result.value)
-    ref = np.nanmax(g)
-    return g / ref if (ref and not np.isnan(ref)) else g
-
-
-def plot_heatmap_relative(result: MatrixResult, path: Path, dpi: int = 150) -> None:
-    """相対評価ヒートマップ（行列内 最良セル=1、緑=良い）。従来図とは別ファイル。"""
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    n = result.bin_count
-    rel = display_cols(_relative_matrix(result))   # 2026-10-24：列を表示の向きに（§16）
-    # 凡例（カラーバー）の下端は 0 固定（最良セル=1）。0 からの位置を正しく表す。
-    vmin, vmax = 0.0, 1.0
-    fig, ax = plt.subplots(figsize=(6, 5))
-    im = ax.imshow(rel, origin="lower", aspect="auto", cmap=_GOOD_BAD_CMAP, vmin=vmin, vmax=vmax)
-    small = n <= constants.SMALL_GRID_MAX
-    if constants.HEATMAP_SHOW_CELL_VALUES:
-        for d in range(n):
-            for p in range(n):
-                v = rel[d, p]
-                if np.isnan(v):
-                    continue
-                r, g, b, _ = im.cmap(im.norm(v))
-                lum = 0.299 * r + 0.587 * g + 0.114 * b
-                ax.text(p, d, constants.HEATMAP_VALUE_FMT.format(v), ha="center", va="center",
-                        fontsize=6, color="black" if lum > 0.5 else "white")
-    ax.set_xlabel(COL_AXIS_LABEL)
-    ax.set_ylabel(ROW_AXIS_LABEL)
-    _step = max(1, n // 13)  # ラベルが詰まらないよう間引く（26 なら 2 つおき）
-    _ticks = list(range(0, n, _step))
-    ax.set_xticks(_ticks); ax.set_xticklabels(col_ticklabels(_ticks, n), fontsize=9 if small else 7)
-    ax.set_yticks(_ticks); ax.set_yticklabels([f"d{t}" for t in _ticks], fontsize=9 if small else 7)
-    ax.set_title(f"{metric_label(result.metric)}（{TABLE_NAME}。相対: 最良セル=1）")
-    fig.colorbar(im, ax=ax, label=f"{metric_label(result.metric)} 相対（最良=1, 高いほど良い）")
-    fig.tight_layout()
-    fig.savefig(path, dpi=dpi)
-    plt.close(fig)
-
-
-def plot_position_lines_relative(result: MatrixResult, path: Path, dpi: int = 150) -> None:
-    """相対評価の位置別折れ線（行列内 最良セル=1）。従来図とは別ファイル。"""
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    n = result.bin_count
-    rel = display_cols(_relative_matrix(result))   # 2026-10-24：列を表示の向きに（§16）
-    fig, ax = plt.subplots(figsize=(6, 5))
-    positions = np.arange(n)
-    for d in range(n):
-        row = rel[d]
-        if np.isnan(row).all():
-            continue
-        ax.plot(positions, row, marker="o", label=f"d={d}")
-    ax.set_xlabel(COL_AXIS_LABEL)
-    ax.set_ylabel(f"{metric_label(result.metric)} 相対（最良=1）")
-    ax.set_ylim(0.0, 1.0)  # 下端は 0 固定（最良=1）
-    ax.set_xticks(positions); ax.set_xticklabels(col_ticklabels(list(range(n)), n))
-    ax.set_title(f"{metric_label(result.metric)}（相対: {TABLE_NAME}：距離を固定した評価時期別）")
-    ax.legend(title=ROW_AXIS_LABEL, fontsize=8)
-    fig.tight_layout()
-    fig.savefig(path, dpi=dpi)
-    plt.close(fig)
-
-
-def plot_all(result: MatrixResult, out_dir: Path, dpi: int = 150) -> None:
-    """N_v×N_v ヒートマップを出力（版ごとに大きさが違う。約半年・刻み 7 日なら約 26×26・色のみ）。
-    距離ごとの折れ線は本数が多くスパゲッティになるため作らない。"""
-    out_dir = Path(out_dir)
-    plot_heatmap(result, out_dir / "drift_matrix.png", dpi)
-    # 相対評価版（行列内 最良セル=1）。符号付き・差分指標は「最良=1」正規化が無意味なので作らない。
-    if not _is_signed(result.metric):
-        plot_heatmap_relative(result, out_dir / "drift_matrix_relative.png", dpi)
+def plot_version(version_dir: Path, metrics: list[str] | None = None,
+                 value_range: tuple[float, float] = constants.COLOR_RANGE) -> list[Path]:
+    """1 版の図を <version_dir>/figures/ に描く。ならした値がない指標は raw だけ。描いたファイルの列を返す。"""
+    df, meta = result_writer.load_seed_median(version_dir)
+    out = []
+    for m in (metrics or constants.PLOT_METRICS):
+        grids = {"raw": result_writer.to_grid(df, meta, m)}
+        sp, _ = smoothing.smooth_paths(version_dir, m)
+        if sp.exists():
+            grids["smooth"] = grids["contour"] = result_writer.to_grid(pd.read_csv(sp), meta, "fit")
+        else:
+            logger.info(f"[{meta['project']} {meta['version']}] {m} はならした値がないので、日ごとのマスだけを描きます")
+        for kind, g in grids.items():
+            if np.isnan(g).all():
+                logger.warning(f"[{meta['project']} {meta['version']}] {m} は値が 1 つもないので描きません")
+                break
+            for cycles, name in ((1, "1cycle"), (constants.DEPTH_CYCLES, f"{constants.DEPTH_CYCLES}cycles")):
+                p = Path(version_dir) / "figures" / f"{m}_{kind}_{name}.png"
+                plot_table(g, meta, m, kind, cycles, p, value_range)
+                out.append(p)
+    return out

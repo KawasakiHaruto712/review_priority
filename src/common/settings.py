@@ -17,11 +17,11 @@ OUTPUT_ROOT = MODELS_DIR
 ENCODER_VARIANT = "posw"
 
 # ── 事前学習の対象・締め切り（design.md §1, §7） ─────────────
-# 事前学習データ = プロジェクト開始 〜 そのプロジェクトの cutoff リリース日まで。
-# プロジェクトごとに独立の共有モデルを作る（per-release では作らない）。
+# 事前学習データ = プロジェクト開始 〜 評価する版の 1 つ前のリリース日まで（2026-12-21 改めた。design.md §17）。
+# 評価する版ごとにモデルを作る（前は 5 版で 1 つのモデルを共有し、cutoff の版の日で締めていた）。
 # プロジェクト別設定：project -> {"cutoff": 版ラベル, "versions": チューニング5版}。
-# cutoff は事前学習の締め（サイクル開始）。cutoff の「日付」は major_releases_summary.csv から実行時に引く
-# （日付は二重管理しない）。versions は下流のチューニング対象（本ディレクトリでは cutoff のみ使用）。
+# cutoff は最初の評価の版の 1 つ前のリリース。版ごとの締めは cutoff_for_version が [cutoff] + versions の並びから引く。
+# 「日付」は major_releases_summary.csv から実行時に引く（日付は二重管理しない）。
 # 同じ表を lookback_window・concept_drift_detection の constants にも別途保持する（各ディレクトリ自己完結。重複は許容）。
 # PROJECTS は今回の論文の 6 件（2025 年末までの直近 5 機能リリース。design.md §1）。何も指定しなければこの 6 件を回す。
 # 2026-10-15 に OpenStack 6 件から切り替え、旧 TARGET_PROJECT（既定の 1 件 "nova"）は廃止した（§7）。
@@ -49,6 +49,24 @@ OPENSTACK_PROJECTS = {
 def project_config(project: str) -> dict | None:
     """その project の設定（PROJECTS → OPENSTACK_PROJECTS の順に探す）。無ければ None。"""
     return PROJECTS.get(project) or OPENSTACK_PROJECTS.get(project)
+
+
+def cutoffs_for(project: str) -> list[str]:
+    """評価する 5 版それぞれの事前学習の締めの版（＝ 1 つ前のリリース）を、版の並びで返す（design.md §17.2。2026-12-22）。"""
+    cfg = project_config(project)
+    if cfg is None:
+        raise ValueError(f"未対応のプロジェクトです（PROJECTS か OPENSTACK_PROJECTS に定義してください）: {project}")
+    return ([cfg["cutoff"]] + list(cfg["versions"]))[:-1]
+
+
+def cutoff_for_version(project: str, version: str) -> str:
+    """評価する版 version のエンコーダの締めの版 ＝ [cutoff] + versions の並びで 1 つ前（design.md §17.2。2026-12-22）。"""
+    cutoffs = cutoffs_for(project)
+    versions = list(project_config(project)["versions"])
+    if version not in versions:
+        raise ValueError(f"[{project}] 評価する版ではありません: {version}（{versions}）")
+    return cutoffs[versions.index(version)]
+
 
 # 特徴量 days_to_feature_release（次の機能リリースまでの日数。旧名 days_to_major_release）の「次のリリース」は、サイクル単位のリリースの表
 # （major_releases_summary.csv）から日付の順に探す（design.md §11.4）。swift も公式の日付に揃えたので、

@@ -1,16 +1,15 @@
-"""サイクル境界・位置（列）の割当・レコード生成範囲の逆算（design.md §4.3, §4.4）。
+"""サイクル境界・評価日・レコード生成範囲の逆算（design.md §17.3, §17.4。2026-12-22 に日単位へ改めた）。
 
 学習は「評価日ごとに貼り直す日次スライド」なので、**学習期間は日付範囲で直接切り出す**。
-したがってビンは **横軸（位置＝評価日をまとめる表示単位）を決めるためだけ**に使う。
 
-- `target_cycles`     : 対象リリース R と直前リリースのサイクル境界
-- `cycle_days`        : 対象サイクルの長さ（日）。格子サイズ N_v = ⌈サイクル長 ÷ 刻み⌉ の元（§4.2）
-- `position_of_days`  : リリースの日 ce から刻みずつさかのぼり {日付 -> 位置 p(0..N_v-1)} を返す（§4.3）
-- `record_start`      : レコード生成の開始日を「最初の評価日 − 窓長 − 刻み×(N_v−1) − 余裕」で逆算（§4.4）
+- `target_cycles`      : 対象リリース R と直前リリースのサイクル境界
+- `cycle_days`         : 対象サイクルの長さ L_v（日）
+- `evaluation_days`    : 評価日 [cs, ce − 1] の L_v 日（§17.3）
+- `record_start_daily` : レコード生成の開始日を「最も古い学習の日 − 余裕」で逆算（§17.4）
+- `previous_releases`  : R より前のリリースの日（図のリリースの境目の線。§17.6）
 
-列の幅は刻みで固定し、列の数 N_v を版ごとに変える（2026-10-15 改訂。旧版はサイクルを N 等分していた）。
-旧方式にあった「直前リリースを N 等分してマイナス番号を振る仕組み」も廃止した
-（学習期間を日付で切り出すため、前サイクルに届いても番号付けが不要）。
+下の `position_of_days`・`fraction_step`・`position_by_fraction`・`record_start_fraction`・`record_start` は
+3 × 3・N_v × N_v の割り付けで、考察の 2 つの分析だけが使う（constants の「考察の分析だけが使う設定」）。精度表では使わない。
 境界は 0 時に揃える（`BIN_DAY_ALIGNED`）。リリース日程は `_drop_release_anomalies` で異常エントリを除外。
 """
 from __future__ import annotations
@@ -62,8 +61,28 @@ def _day_of(dt: datetime, day_aligned: bool):
 
 
 def cycle_days(cs_R: datetime, ce_R: datetime, day_aligned: bool) -> int:
-    """対象サイクルの長さ（日）＝ ce − cs（design.md §4.2）。格子サイズ N_v はここから決める。"""
+    """対象サイクルの長さ L_v（日）＝ ce − cs（design.md §17.3）。"""
     return (_day_of(ce_R, day_aligned) - _day_of(cs_R, day_aligned)).days
+
+
+def evaluation_days(cs_R: datetime, ce_R: datetime, day_aligned: bool = True) -> list:
+    """評価日 [cs, ce − 1] の全部の日付（古い順。L_v 個。design.md §17.3）。i 番目の日の横軸の位置は u ＝ i ÷ L_v。"""
+    cs = _day_of(cs_R, day_aligned)
+    return [cs + timedelta(days=i) for i in range(cycle_days(cs_R, ce_R, day_aligned))]
+
+
+def record_start_daily(cs_R: datetime, window_days: int, depth_days: int, margin_days: int = 0,
+                       day_aligned: bool = True) -> datetime:
+    """レコード生成の開始日（design.md §17.4）：最も古い学習の日 cs − 1 − (D_v − 1) − W ＋ 1 から、余裕を引く。"""
+    start = _day_of(cs_R, day_aligned) - timedelta(days=depth_days + window_days - 1 + margin_days)
+    return datetime(start.year, start.month, start.day)
+
+
+def previous_releases(rel_df: pd.DataFrame, project: str, ce_R: datetime, oldest, day_aligned: bool = True) -> list:
+    """R より前のリリースの日付（新しい順。先頭は 1 つ前 ＝ cs）。日付 oldest より前のものは除く（図の線。design.md §17.6）。"""
+    days = [_day_of(d.to_pydatetime(), day_aligned) for d in _cleaned_release_dates(rel_df, project)
+            if d < pd.Timestamp(ce_R)]
+    return sorted({d for d in days if d >= oldest}, reverse=True)
 
 
 def position_of_days(ce_R: datetime, step_days: int, grid: int, day_aligned: bool) -> dict:

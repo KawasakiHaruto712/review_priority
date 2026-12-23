@@ -1,6 +1,6 @@
 # model：Set Transformer と事前学習
 
-集合 Transformer の**事前学習エンコーダ＋汎用ヘッドを一度だけ作って保存**し、下流の分析（`lookback_window` 等）が **load して使い回す**ための**共有基盤**。
+集合 Transformer の**事前学習エンコーダ＋汎用ヘッドを、評価する版ごとに作って保存**し、下流の分析（`lookback_window` 等）が **load して使い回す**ための**共有基盤**。
 2026-12-21 の構成の一新で、前の `pretrained_encoders` のモデル・保存・事前学習の部品をここに置きました（特徴量の部品は `src/features/`、設定は `src/common/settings.py`）。
 
 - 学習するのは **エンコーダ（表現）と汎用ヘッド**のみ。下流は凍結エンコーダの上で線形ヘッドを貼り直す（＝チューニング）。
@@ -13,14 +13,14 @@
 # N_REPEATS 個（既定）のエンコーダ＋汎用ヘッドを作成・保存（--variant は必須。posw ＝ 正例に重みを付けた版）
 python -m src.model.build_encoders --variant posw
 
-# 対象のリポジトリ・個数を指定して作成
-python -m src.model.build_encoders --variant posw --project qtbase --n 3
+# 対象のリポジトリ・評価する版・個数を指定して作成（保存済みの seed は飛ばす）
+python -m src.model.build_encoders --variant posw --project qtbase --version 6.10.0 --n 3
 ```
 
-### 事前学習データ（リポジトリごとに 1 つ）
-- **プロジェクト開始 〜 cutoff の版の公開日まで**（cutoff は `settings.PROJECTS` の各項目。例：qtbase は 6.5.0）。
-- 評価する 5 版の**どの版の下流分析でも同じエンコーダ**を使う（版ごとには作らない）。分析の期間は含めない＝リーク防止。
-- 事前学習の表（`src/features` の `ensure_table(project, "pretrain")`）から集合を作る。
+### 事前学習データ（評価する版ごと。2026-12-22 から）
+- **プロジェクト開始 〜 評価する版の 1 つ前のリリースの公開日の、前日の終わりまで**（`settings.cutoff_for_version`。例：qtbase 6.10.0 の評価には 6.9.0 で締めたもの）。公開日は最初の評価日なので入れない。
+- 1 リポジトリにつき 5 版 × 5 seed。保存先の名前は締めを前日にする前と同じなので、締めの違う古いエンコーダが残っていれば止まる（別の場所へ移してから作る）。
+- 事前学習の表（`src/features` の `ensure_table(project, "pretrain")`）は最後の締めまであり、版ごとに締めの日までを切り出して集合を作る。
 
 ## 出力（保存フォーマット＝下流との約束事）
 
