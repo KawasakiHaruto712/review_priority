@@ -1,16 +1,18 @@
 # release_best_size
 
-RQ2 **リリースごとに適した日数 N：学習に適した期間の長さは、開発状況（リリースと評価時期）によって異なるか**。
+RQ2 **評価日ごとに適した日数 N：学習に適した期間の長さは、開発状況によって異なるか**。
 
-窓長の調査（`lookback_window`）で全体として選んだ N に対して、**リリース × 評価時期（初期・中期・後期）ごとに最も精度が高い N** を出し、
-5 リリースで同じになるか・全体で選んだ N と一致するかを数えます。
+窓長の調査（`lookback_window`）の結果から、**評価日ごとに 6 通りの N のどれが 1 位だったか**を、周期の中の位置と一緒に出します
+（2026-12-22 に、3 つの評価時期ごとの最良の N から改めた）。
 
-- **ほかの分析の出力ファイルを読むだけ**で、モデルは回しません（数分）。読むもの：
-  - `lookback_window` の評価日 × N × seed の指標（`metrics.csv`）・4.1 の要約表（`summary_f1_plugin.csv`。版の一覧もここから読む）・選んだ N（`selected_window.json`）
-  - `concept_drift_detection` の `daily_metrics.csv.gz`（評価日 → 評価時期の対応）
-- 指標は F1 値（plug-in。`f1_plugin`）。日ごとの値は 5 seed の中央値、マスの値は日の平均。同点は標準偏差が小さい方、それでも同じなら N の短い順。
-- 2026-12-21：特徴空間による選び方（`feature_space_window` の出力を読む側）は、その分析を消したので外し、時間による選び方だけにした。
-- 詳細仕様は `docs/design/release_best_size.md`（git の外）。
+- **ほかの分析の出力ファイルを読むだけ**で、モデルは回しません。読むもの：
+  - `lookback_window` の評価日 × N × seed の指標（`metrics.csv`）・要約表（`summary_f1_plugin.csv`。版の一覧）・選んだ代表の N（`selected_window.json`）
+  - リリースの日の表（周期の始まりと終わり）
+- 指標は F1 値（plug-in。`f1_plugin`）。日ごとの値は 5 seed の中央値。6 通りの値がそろう日だけで 1 位を決め、同着は両方に数える。
+- 上がり幅 ＝ その日の最良の N の値 − 代表の N の値。その日の結果を見て選ぶので、運用では選べない上限。
+- 偶然と比べる基準（`chance.py`）は参考程度に扱う。
+- 位置ごとのまとめと図は、まとめ方を決めてから作る。
+- 詳細仕様は `docs/design/release_best_size.md` §12（git の外）。
 
 ## 使い方
 
@@ -23,8 +25,8 @@ python -m analysis.rq2.release_best_size.main --variant posw
 
 ```
 data/results/rq2/release_best_size/posw/
-  best_size.csv           # リポジトリ × 版 × 評価時期ごとの N 別の平均・標準偏差・日数と、最良の N・選んだ N との差
-  best_size.md            # 人が読む表（選んだ N と違うマスは太字）
-  best_size_table.tex     # 論文用の表
-  summary.json・summary.md # 本文用の集計（5 リリースで最良の N がすべて同じだった数など）
+  daily.csv     # 版・評価日・位置 u・6 通りの N の値・1 位・最下位・代表の N・上がり幅
+  summary.csv   # 版ごと・リポジトリごと・全体の、1 位（最下位）になった日数と上がり幅
+  chance.csv    # 偶然と比べた結果（版ごと・リポジトリごと・全体）
+  summary.md    # 人が読む集計
 ```

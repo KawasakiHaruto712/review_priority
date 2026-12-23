@@ -1,64 +1,48 @@
-"""本文用の集計（design.md §6）。best_size.csv の表から数を出す。"""
+"""集計（design.md §12.4）。日ごとの表から、1 位になった日数と上がり幅を出す。位置ごとのまとめは図を作るときに決める。"""
 from __future__ import annotations
 
 import pandas as pd
 
-from analysis.rq2.release_best_size import constants
+from analysis.rq2.release_best_size import best, constants
 
 
-def per_phase(table: pd.DataFrame) -> pd.DataFrame:
-    """選び方 × リポジトリ × 評価時期ごとに、5 リリースの最良の N の並び（古い順）と種類の数。"""
+def _one(project: str, version: str, g: pd.DataFrame) -> dict:
+    gain = g.loc[g["complete"] == 1, "gain"]
+    first, last = best.winners(g).sum(axis=0), best.winners(g, "last").sum(axis=0)
+    return {"project": project, "version": version,
+            "selected": g["selected"].iloc[0] if g["selected"].nunique() == 1 else "",
+            "n_days": int(len(g)), "n_complete": int(len(gain)),
+            **{f"first_{s}": int(n) for s, n in zip(constants.SIZES, first)},
+            **{f"last_{s}": int(n) for s, n in zip(constants.SIZES, last)},
+            "gain_mean": gain.mean(), "gain_median": gain.median(), "gain_q90": gain.quantile(0.9), "gain_max": gain.max()}
+
+
+def run(daily: pd.DataFrame) -> pd.DataFrame:
+    """版ごと・リポジトリごと（version ＝ all）・全体（project ＝ all）の行。"""
     rows = []
-    for (method, project, q), g in table.groupby(["method", "project", "position_display"], sort=False):
-        bests = list(g["best"])
-        known = [b for b in bests if isinstance(b, str)]
-        rows.append({"method": method, "project": project, "position_display": q,
-                     "phase_name": constants.PHASE_NAMES[q], "bests": bests,
-                     "n_kinds": len(set(known)), "all_same": len(known) == len(bests) and len(set(known)) == 1})
+    for project, gp in daily.groupby("project", sort=False):
+        rows += [_one(project, v, g) for v, g in gp.groupby("version", sort=False)]
+        rows.append(_one(project, "all", gp))
+    rows.append(_one("all", "all", daily))
     return pd.DataFrame(rows)
 
 
-def run(table: pd.DataFrame) -> dict:
-    """選び方ごとに §6 の 1〜4 を出す。"""
-    phases = per_phase(table)
-    out = {}
-    for method in constants.METHODS:
-        t = table[table["method"] == method]
-        p = phases[phases["method"] == method]
-        diff = t["diff_best_minus_selected"].dropna()
-        out[method] = {
-            "n_phase_all_same": int(p["all_same"].sum()),                      # 1. 5 リリースの最良の N がすべて同じ
-            "n_phase": int(len(p)),
-            "n_kinds_distribution": {int(k): int(v) for k, v in p["n_kinds"].value_counts().sort_index().items()},   # 2.
-            "n_cell_selected_best": int(t["is_selected_best"].sum()),          # 3. 最良が 4.1 の N と一致
-            "n_cell": int(len(t)),
-            "n_cell_no_best": int(t["best"].isna().sum()),
-            "diff_median": float(diff.median()) if len(diff) else None,         # 4. 最良 − 4.1 の N
-            "diff_max": float(diff.max()) if len(diff) else None,
-            "n_days_any_min": int(t["n_days_any"].min()),
-            "n_days_any_max": int(t["n_days_any"].max()),
-        }
-    return out
-
-
-def markdown(summary: dict, table: pd.DataFrame) -> str:
+def markdown(table: pd.DataFrame, chance: pd.DataFrame) -> str:
     """人が読む集計（数だけ。評価の言葉は書かない）。"""
-    phases = per_phase(table)
-    lines = ["# リリースごとに適した日数 N：本文用の集計", ""]
-    for method in constants.METHODS:
-        s = summary[method]
-        lines += [f"## {constants.METHOD_LABEL[method]}による選び方", "",
-                  f"- 5 リリースの最良の N がすべて同じだった「リポジトリ × 評価時期」：{s['n_phase_all_same']} / {s['n_phase']}",
-                  "- 5 リリースで最良になった N の種類の数：" + "・".join(f"{k} 種類 {v} 件" for k, v in s["n_kinds_distribution"].items()),
-                  f"- 最良の N が 4.1 で選んだ N と一致したマス：{s['n_cell_selected_best']} / {s['n_cell']}"
-                  + (f"（最良なし {s['n_cell_no_best']}）" if s["n_cell_no_best"] else ""),
-                  f"- F1 値の差（最良 − 4.1 の N）：中央値 {s['diff_median']:.4f}・最大 {s['diff_max']:.4f}",
-                  f"- マスあたりの評価日：{s['n_days_any_min']}〜{s['n_days_any_max']} 日", "",
-                  "| リポジトリ | 評価時期 | 5 リリースの最良の N（古い順） | 種類 |", "|---|---|---|---|"]
-        p = phases[phases["method"] == method]
-        for project in constants.PAPER_ORDER:
-            for _, r in p[p["project"] == project].sort_values("position_display").iterrows():
-                bests = "・".join(constants.SIZE_TEXT.get(b, "なし") if isinstance(b, str) else "なし" for b in r["bests"])
-                lines.append(f"| {constants.REPO_TEXT[project]} | p{r['position_display']}（{r['phase_name']}） | {bests} | {r['n_kinds']} |")
-        lines.append("")
-    return "\n".join(lines)
+    s = constants.SIZES
+    lines = ["# 評価日ごとに 1 位だった日数 N", "",
+             "- 6 通りの N の値がそろう日だけを数える。同着は両方に数えるので、日数の合計は評価日より多いことがある。",
+             "- 上がり幅 ＝ その日の最良の N の F1 値 − 代表の N の F1 値。その日の結果を見て選ぶので、運用では選べない上限。", "",
+             "| リポジトリ | リリース | 代表 | 日数 | " + " | ".join(s) + " | 上がり幅の中央値 | 平均 | 最大 |",
+             "|---|---|---|---|" + "---|" * (len(s) + 3)]
+    for _, r in table.iterrows():
+        lines.append(f"| {r['project']} | {r['version']} | {r['selected'] or '－'} | {r['n_complete']} / {r['n_days']} | "
+                     + " | ".join(str(r[f"first_{x}"]) for x in s)
+                     + f" | {r['gain_median']:.4f} | {r['gain_mean']:.4f} | {r['gain_max']:.4f} |")
+    lines += ["", "## 偶然と比べた結果（参考）", "",
+              "1 位の N が周期の中の位置と関係ないとした場合（連続した日のかたまりを並べ替え）と、偏りの大きさを比べたもの。", "",
+              "| リポジトリ | リリース | かたまり | 偏り | 偶然の平均 | 偶然の 95% 点 | p 値 |", "|---|---|---|---|---|---|---|"]
+    for _, r in chance.iterrows():
+        lines.append(f"| {r['project']} | {r['version']} | {r['block_days']} 日 | {r['observed']:.3f} | {r['chance_mean']:.3f} | "
+                     f"{r['chance_95']:.3f} | {r['p_value']:.4f} |")
+    return "\n".join(lines) + "\n"

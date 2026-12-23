@@ -1,8 +1,8 @@
-"""リリースごとに適した日数 N（release_best_size/design.md）。ほかの分析の出力ファイルを読むだけ。
+"""RQ2 評価日ごとに適した日数 N（release_best_size/design.md §12）。窓長の調査の出力を読むだけで、学習し直さない。
 
 実行:
-    python3 -m analysis.rq2.release_best_size.main --variant posw
-    読む → 日ごとの値（5 seed の中央値）→ マス（リポジトリ × 版 × 評価時期）× N の平均 → 最良の N → 出力
+    python -m analysis.rq2.release_best_size.main --variant posw
+    読む → 日ごとの値（5 seed の中央値）→ 日ごとの 1 位と上がり幅 → 偶然と比べる → 出力
 """
 from __future__ import annotations
 
@@ -12,57 +12,38 @@ import sys
 
 import pandas as pd
 
+from src.common.data_loader import load_release_dates
 from src.model import variant
-from analysis.rq2.release_best_size import best, summary
-from analysis.rq2.release_best_size import readers, writers
-from analysis.rq2.release_best_size import constants
+from analysis.rq2.release_best_size import best, chance, constants, readers, summary, writers
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s", stream=sys.stdout)
 logger = logging.getLogger(__name__)
 
 
-def positions(project: str, version: str) -> pd.Series:
-    """評価時期の対応（時間的な距離の精度表と同じ。design.md §2）。
-    2026-12-21：特徴空間の精度表との一致の確かめは、その分析を消したので外した。"""
-    return readers.day_positions("time_distance", project, version)
-
-
-def build() -> pd.DataFrame:
-    """全選び方 × 全リポジトリ × 全版の行（best_size.csv）。"""
-    rows = []
-    for method in constants.METHODS:
-        selected = readers.selected_sizes(method)
-        for project in constants.PROJECTS:
-            for version in readers.versions(project):
-                metrics = readers.size_metrics(method, project, version)
-                missing_sizes = set(constants.SIZES) - set(metrics["size"])
-                if missing_sizes:
-                    raise ValueError(f"{method} {project} {version}：N の候補がそろっていません（{sorted(missing_sizes)}）")
-                pos = positions(project, version)
-                daily = best.daily_values(metrics)
-                lost = sorted(set(pos.index) - set(metrics["day"]))
-                if lost:
-                    raise ValueError(f"{method} {project} {version}：精度表の評価日が metrics.csv にありません（{lost[:3]}）")
-                dropped = sorted(set(metrics["day"]) - set(pos.index))
-                logger.info(f"[{method}] {project} {version}：精度表にない日を {len(dropped)} 日除く（{dropped}）")
-                rows += best.release_rows(method, project, version, best.attach_position(daily, pos), selected[project])
-    return pd.DataFrame(rows)
+def build(rel_df: pd.DataFrame) -> pd.DataFrame:
+    """全リポジトリ × 全版 × 全評価日の行（daily.csv）。"""
+    selected = readers.selected_sizes()
+    parts = []
+    for project in constants.PROJECTS:
+        for version in readers.versions(project):
+            cs, ce = readers.cycle(rel_df, project, version)
+            g = best.version_rows(project, version, readers.size_metrics(project, version), cs, ce, selected[project])
+            logger.info(f"{project} {version}：評価日 {len(g)} 日のうち 6 通りがそろう日 {int(g['complete'].sum())} 日")
+            parts.append(g)
+    return pd.concat(parts, ignore_index=True)
 
 
 def main() -> None:
     out = constants.OUTPUT_ROOT
-    variant.warn_if_exists(out / "best_size.csv", "リリースごとに適した日数 N")
-    table = build()
-    s = summary.run(table)
-    writers.write_all(table, s, out)
-    for method, v in s.items():
-        logger.info(f"[{method}] 5 リリースで最良の N がすべて同じ：{v['n_phase_all_same']}/{v['n_phase']}・"
-                    f"4.1 の N が最良：{v['n_cell_selected_best']}/{v['n_cell']}")
-    logger.info(f"{len(table)} 行 → {out}")
+    variant.warn_if_exists(out / "daily.csv", "評価日ごとに適した日数 N")
+    daily = build(load_release_dates())
+    wins = {key: best.winners(g) for key, g in daily.groupby(["project", "version"], sort=False)}
+    writers.write_all(daily, summary.run(daily), pd.DataFrame(chance.compare(wins)), out)
+    logger.info(f"{len(daily)} 日 → {out}")
 
 
 def _parse_args():
-    ap = argparse.ArgumentParser(description="リリースごとに適した日数 N（時間による選び方）")
+    ap = argparse.ArgumentParser(description="評価日ごとに適した日数 N")
     variant.add_argument(ap)          # 省略すると重みあり版（design.md §7）
     return ap.parse_args()
 
