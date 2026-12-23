@@ -40,10 +40,11 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(
 logger = logging.getLogger(__name__)
 
 
-def _resolve_seeds(project: str, n_seeds: int | None) -> list[int]:
-    """使う事前学習 seed を返す。保存済みが要求数に満たなければ、不足分だけ build する
-    （lookback_window さえ実行すれば必要数まで揃えて probe 結果まで出せるように）。"""
-    cutoff = constants.cutoff_for(project)
+def _resolve_seeds(project: str, version: str, n_seeds: int | None) -> list[int]:
+    """その版のエンコーダの seed を返す。保存済みが要求数に満たなければ、不足分だけ build する
+    （lookback_window さえ実行すれば必要数まで揃えて probe 結果まで出せるように。2026-12-22：版ごと。design.md §19）。"""
+    cutoff = constants.cutoff_for(project, version)
+    build_encoders.check_saved_ends(project, version)      # 締めが今の決まりと違う古いエンコーダなら止める（2026-12-23）
     saved = store.list_seeds(project, cutoff)
     target = n_seeds if n_seeds else pre_constants.N_REPEATS
     missing = [k for k in range(target) if k not in saved]
@@ -52,7 +53,7 @@ def _resolve_seeds(project: str, n_seeds: int | None) -> list[int]:
     if missing:
         logger.info(f"事前学習モデルが不足（保存 {len(saved)} / 要求 {target}、{project} cutoff={cutoff}）。"
                     f"不足分 seed{missing} を作成します…")
-        build_encoders.build_and_save(project=project, seed_indices=missing)
+        build_encoders.build_and_save(project=project, version=version, seed_indices=missing)
         saved = store.list_seeds(project, cutoff)
         if not saved:
             raise RuntimeError("事前学習モデルの作成に失敗しました。")
@@ -68,20 +69,19 @@ def run(project: str, versions: list[str], n_seeds: int | None) -> None:
     device = st.resolve_device()
     logger.info(f"device = {device}")
 
-    seeds = _resolve_seeds(project, n_seeds)
-    logger.info(f"使用する事前学習 seed: {seeds}")
-    # seed ごとに (encoder, general_head, scaler) を load
-    cutoff = constants.cutoff_for(project)
-    loaded = [store.load_pretrained(project, cutoff, s, device) for s in seeds]
-    # 集合に入れる特徴量は、読み込んだエンコーダの並び（＝そのリポジトリの一覧。pretrained_encoders/design.md §16.3・§16.4）
-    features = list(loaded[0][3]["feature_names"])
-
     for version in versions:
         try:
             cs_R, ce_R = window_sweep.release_cycle(rel_df, project, version)
         except ValueError as e:
             logger.warning(f"スキップ [{project} {version}]: {e}")
             continue
+        # その版のエンコーダを load：seed ごとに (encoder, general_head, scaler)（2026-12-22：版ごと。design.md §19）
+        cutoff = constants.cutoff_for(project, version)
+        seeds = _resolve_seeds(project, version, n_seeds)
+        logger.info(f"[{project} {version}] エンコーダ：cutoff={cutoff}、seed {seeds}")
+        loaded = [store.load_pretrained(project, cutoff, s, device) for s in seeds]
+        # 集合に入れる特徴量は、読み込んだエンコーダの並び（＝そのリポジトリの一覧。pretrained_encoders/design.md §16.3・§16.4）
+        features = list(loaded[0][3]["feature_names"])
         span_start = window_sweep.span_start_for(cs_R)
         logger.info(f"--- {project} {version}（サイクル {cs_R.date()}〜{ce_R.date()} / "
                     f"学習データ開始 {span_start.date()}）---")

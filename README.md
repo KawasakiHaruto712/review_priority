@@ -56,8 +56,8 @@ review_priority/
 | 背景 | Change はどれだけ開いたままか・レビューの順番はどう偏るか | `background/change_lifetime`・`background/priority_distribution` | `background/` |
 | 事前分析 | 開発状況を考慮した特徴量とモデルは、予測にどの程度寄与するか（従来研究のモデル・特徴量との比べ） | `preliminary/baseline_comparison` | `preliminary/baseline_comparison/` |
 | 事前分析 | 学習に使う直前の日数（窓長 W）をいくつにするか | `preliminary/lookback_window` | `preliminary/lookback_window/` |
-| RQ1 | 予測時点から離れた過去の期間にも、有用な Change はあるか（時期のずれ d × 評価時期 p の精度表） | `rq1/concept_drift_detection` | `rq1/concept_drift_detection/` |
-| RQ2 | 学習に適した期間の長さは、開発状況（リリースと評価時期）によって異なるか | `rq2/release_best_size` | `rq2/release_best_size/` |
+| RQ1 | 予測時点から離れた過去の期間にも、有用な Change はあるか（時期のずれ d × 評価日の精度表。日単位） | `rq1/concept_drift_detection` | `rq1/concept_drift_detection/` |
+| RQ2 | 学習に適した期間の長さは、開発状況によって異なるか（評価日ごとに 1 位の N） | `rq2/release_best_size` | `rq2/release_best_size/` |
 | 考察 | 精度が変わった時期に、特徴量の分布はずれていたか（データのずれ） | `discussion/data_drift` | `discussion/data_drift/` |
 | 考察 | 精度が変わった時期に、モデルが頼る特徴量は変わったか（Integrated Gradients による寄与度） | `discussion/concept_drift_cause` | `discussion/concept_drift_cause/` |
 

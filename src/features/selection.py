@@ -3,6 +3,7 @@
 リポジトリごとに次の順で外す（2026-12-16。§3.5）：
 1. 代わりの値が 1 件でも入る特徴量（事前学習の表と評価期間の表の両方の印で数える）。
    コードの情報の平均・最大の 4 個（読めるファイルが 0 個の版で値が決まらず 0 を入れている）も、決まった一覧で 6 件とも外す（2026-12-17）
+事前学習の表は最後の締めまであるので、2・3 は最初の版の締め（前日の終わり）までの行だけで見る（2026-12-23。§7.3）。
 2. 値が一定の列（事前学習の表で標準偏差が 0）
 3. 相関（事前学習の表で |ρ| ≥ 0.7 の組に AutoSpearman の 1 段目）
 """
@@ -38,6 +39,20 @@ def _check_names(project: str, period: str, tab: dict) -> None:
                          f"表を作り直してください（feature_table/design.md §2.2）")
     if [str(n) for n in tab["filled_names"]] != C.FILLABLE_NAMES:
         raise ValueError(f"[{project}] {period} の表の代わりの値の印の並びが今と違います")
+
+
+def first_cutoff(project: str, rel_df: pd.DataFrame) -> datetime:
+    """最初の評価の版の締め切り（選び直しに使う行の終わり。§7.3。2026-12-23）。"""
+    from src.common import settings as pre
+    from src.model.build_encoders import _resolve_cutoff
+    return _resolve_cutoff(rel_df, project, pre.project_config(project)["versions"][0])[0]
+
+
+def rows_until(t: np.ndarray, end: datetime, project: str) -> int:
+    """t（昇順）が end 以前の行の数。表が end の日まで届いていなければ止める。"""
+    if len(t) == 0 or t[-1].astype("datetime64[D]") < np.datetime64(end, "D"):
+        raise ValueError(f"[{project}] 事前学習の表が最初の版の締め（{end.date()}）まで届いていません。表を作り直してください（§7.1）")
+    return int(np.searchsorted(t, np.datetime64(end, "us"), side="right"))
 
 
 def _meta(project: str, period: str, table_root: Path) -> dict | None:
@@ -126,11 +141,16 @@ def no_code_versions(project: str, code_root: Path = CODE.OUTPUT_ROOT) -> dict |
 
 
 def run(projects: list[str], table_root: Path = C.TABLE_ROOT, out_dir: Path = C.SELECTION_ROOT,
-        threshold: float = C.SPEARMAN_THRESHOLD, code_root: Path = CODE.OUTPUT_ROOT) -> dict[str, list[str]]:
+        threshold: float = C.SPEARMAN_THRESHOLD, code_root: Path = CODE.OUTPUT_ROOT,
+        rel_df: pd.DataFrame | None = None) -> dict[str, list[str]]:
     """リポジトリごとに選び直して結果を書く（§3.5）。リポジトリごとの残る特徴量（表の並び）を返す。"""
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     selected, summary, metas, kept_by_project, no_code = [], [], {}, {}, {}
+    if rel_df is None:
+        from src.common.data_loader import load_release_dates
+        rel_df = load_release_dates()
+    ends = {p: first_cutoff(p, rel_df) for p in projects}
     for p in projects:
         ev = load_table(p, C.PERIOD_EVAL, root=table_root)       # 評価期間の表は印だけ使う（先に読んで捨てる）
         _check_names(p, C.PERIOD_EVAL, ev)
@@ -138,9 +158,10 @@ def run(projects: list[str], table_root: Path = C.TABLE_ROOT, out_dir: Path = C.
         del ev
         tab = load_table(p, C.PERIOD_PRETRAIN, root=table_root)
         _check_names(p, C.PERIOD_PRETRAIN, tab)
-        feats, filled_pre = tab["features"], tab["filled"]
+        n = rows_until(tab["t"], ends[p], p)
+        feats, filled_pre = tab["features"][:n], tab["filled"][:n]
         del tab
-        logger.info(f"[{p}] 事前学習の表 {feats.shape[0]} 行・評価期間の表 {filled_eval.shape[0]} 行")
+        logger.info(f"[{p}] 事前学習の表 {feats.shape[0]} 行（最初の版の締め {ends[p].date()} まで）・評価期間の表 {filled_eval.shape[0]} 行")
         res = select_project(feats, filled_pre, filled_eval, threshold)
         cand = res["candidates"]
         pd.DataFrame(res["rho"], index=cand, columns=cand).to_csv(out_dir / f"corr_{p}.csv")
@@ -170,6 +191,7 @@ def run(projects: list[str], table_root: Path = C.TABLE_ROOT, out_dir: Path = C.
     with open(out_dir / "selection_meta.json", "w", encoding="utf-8") as fh:
         json.dump({"created_at": datetime.now(timezone.utc).isoformat(), "projects": projects, "threshold": threshold,
                    "kept_counts": {p: len(k) for p, k in kept_by_project.items()}, "no_code_versions": no_code,
+                   "rows_until": {p: e.isoformat() for p, e in ends.items()},      # 相関を取った行の終わり（§7.3）
                    "table_meta": metas},
                   fh, ensure_ascii=False, indent=2)
     return kept_by_project

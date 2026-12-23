@@ -1,8 +1,8 @@
-"""concept_drift_detection の設定値（Phase1 / 距離×時期行列の分析：位置×距離ヒートマップ版）。
+"""concept_drift_detection の設定値（RQ1：時期のずれ × 評価日の精度表）。
 
-design.md 参照。事前学習エンコーダ＋汎用ヘッド・データ構築・特徴・label・model は
-`pretrained_encoders` から import して使う（本ディレクトリでは事前学習しない）。
-ここに置くのは concept_drift 固有の設定（ビン分割・load 対象・指標・図・検定）。
+design.md §17 参照（2026-12-22：2 つの軸を日単位にした。前の 3 × 3・N_v × N_v は git の履歴にある）。
+事前学習エンコーダ＋汎用ヘッド・データ構築・特徴・label・model は src から import して使う（本ディレクトリでは事前学習しない）。
+ここに置くのは精度表に固有の設定（load 対象・深さ・指標・ならし方・図）。
 """
 import math
 
@@ -59,9 +59,11 @@ def is_known(project: str) -> bool:
     return project in PROJECTS or project in OPENSTACK_PROJECTS
 
 
-def cutoff_for(project: str) -> str:
-    """その project の事前学習 cutoff ラベル（pretrained_encoders の保存キー）。"""
-    return project_config(project)["cutoff"]
+def cutoff_for(project: str, version: str) -> str:
+    """評価する版のエンコーダの cutoff ラベル ＝ 1 つ前の版（pretrained_encoders の保存キー。
+    2026-12-22 改めた：版ごと。design.md §17.2・pretrained_encoders/design.md §17.2）。"""
+    from src.common import settings as pre
+    return pre.cutoff_for_version(project, version)
 
 
 def versions_for(project: str) -> list[str]:
@@ -69,14 +71,21 @@ def versions_for(project: str) -> list[str]:
     return list(project_config(project)["versions"])
 
 
-# ── 距離 d × 位置 p の格子（§4.2） ─────────────────────────
-# 学習は「評価日ごとに貼り直す日次スライド」。距離 d は学習期間を d 段ぶん過去へずらす量。
+# ── 評価日 × 時期のずれ d（日）の表（§17.3・§17.4。2026-12-22） ─────────────
+# 学習は「評価日ごとに貼り直す日次スライド」。評価日は [cs, ce − 1] の毎日、ずれ d は 0 〜 D_v − 1 日（1 日刻み）。
+# 深さ D_v ＝ DEPTH_CYCLES × L_v（L_v ＝ 今回の周期の日数）。全評価日で同じ深さ（長方形）。
+DEPTH_CYCLES = 2
+
+
+def depth_for(cycle_len_days: int) -> int:
+    """その版のずれの数 D_v ＝ 2 × L_v（d ＝ 0 〜 D_v − 1。§17.4）。"""
+    return DEPTH_CYCLES * int(cycle_len_days)
+
+
 # 窓長は PROJECTS の "window_days"（プロジェクト別）。下の WINDOW_DAYS はその既定値（未設定時）。
 WINDOW_DAYS = 7              # 窓長の既定値（PROJECTS に window_days が無い project 用）
-DISTANCE_STEP_DAYS = None    # 距離1段ぶんの日数。None なら その project の窓長と同じ（独立指定も可）
-# 格子サイズ（距離の行数＝位置の列数）は定数を持たず、版ごとに ⌈サイクル長 ÷ 刻み⌉ で決める（grid_for）。
-# 2026-10-15 に NOMINAL_CYCLE_DAYS（182）・GRID_SIZE を廃止（列の幅を刻みで固定するため。design.md §4.2）。
-BIN_DAY_ALIGNED = True       # 位置の境界を 0 時に揃える
+DISTANCE_STEP_DAYS = None    # 考察の 2 つの分析だけが使う（下の「考察の分析だけが使う設定」）。精度表では使わない
+BIN_DAY_ALIGNED = True       # リリースの日を 0 時に揃える
 MAX_SET_SIZE = None          # 1 集合の最大 Change 数（pretrained_encoders と一致させる。旧版は 512。None で無制限）
 RECORD_MARGIN_DAYS = 7       # レコード生成範囲の余裕（§4.4）
 
@@ -109,6 +118,19 @@ def window_for(project: str, variant_name: str | None = None) -> int:
     return int(project_config(project).get("window_days", WINDOW_DAYS))
 
 
+# ── 考察の分析だけが使う設定（2026-12-22） ─────────────────────
+# concept_drift_cause・data_drift は、計算するマスを新しい精度表を見てから決めるまでコードを直さない（各設計書 §11.10・§10.4）。
+# それまで 3 × 3・N_v × N_v の割り付け（step_for・grid_for・FRACTION_PARTS・fraction_grid と binning の対応する関数）を残す。
+# 精度表では使わない。マスを決めて置き換えるときに一緒に消す。
+FRACTION_PARTS = 3
+
+
+def fraction_grid() -> bool:
+    """今の版の種類で 3 × 3 を使うか（重みあり版だけ）。"""
+    from src.common import settings as pre
+    return pre.ENCODER_VARIANT == "posw"
+
+
 def step_for(project: str) -> int:
     """その project の距離1段ぶんの日数（未指定ならその project の窓長と同じ）。"""
     return window_for(project) if DISTANCE_STEP_DAYS is None else int(DISTANCE_STEP_DAYS)
@@ -134,8 +156,8 @@ RANDOM_SEED = 42             # probe 学習の seed（k 回目 = RANDOM_SEED + k
 REPEAT_AGG = "median"        # **評価日ごと**の seed 方向の集約（"median" / "mean"）
 
 # ── probe の保存（特徴量の寄与度分析用。§6.7） ─────────────────────
-# 保存キーは (project, 窓長, seed, 学習期間の末尾日) ＝ 版に依存しない。
-# ファイルは (project, 窓長, seed) ごとに 1 つ：<project>/probes/w<窓長>/seed<k>.npz
+# 保存キーは (project, 窓長, cutoff, seed, 学習期間の末尾日)（2026-12-22 改めた：エンコーダが版ごとに違うので cutoff を足した。§17.7）。
+# ファイルは (project, 窓長, cutoff, seed) ごとに 1 つ：<project>/probes/w<窓長>/cutoff_<cutoff>/seed<k>.npz
 SAVE_PROBES = True
 
 # ── データ量の床（§7） ────────────────────────────────
@@ -145,35 +167,20 @@ MIN_EVAL = 30                # 評価日の最小レコード数
 # ── 評価指標（§8.1。lookback と同一一式・主 AUC） ──────────────
 K_LIST = [5, 10, 20]         # top-k の k（＋その日の正例数 '@pos' も自動で出す）
 CLASSIFY_THRESHOLD = 0.5     # precision/recall/f1 用の2値しきい値
-# 全指標を「評価日ごと算出→位置（列）の日数で平均→seed中央値+IQR」で統一（§8.1）。
+# マスの値 ＝ 評価日 × ずれごとの、5 seed の中央値（日で平均しない。§17.5）。
 
-# ── 変化区間の判定（§8.2）─────────────────────────────
-PERMUTATION_N = 1000
-SIGNIFICANCE = 0.05
+# ── 図（§17.6） ───────────────────────────────────────
+PLOT_METRICS = ["auc", "recall@pos", "f1_plugin"]   # 図を描く指標・Mac へ取り込む seed 中央値のファイルに入れる指標。精度表の CSV は全指標
+COLOR_RANGE = (0.0, 1.0)     # 色の範囲（版の間で比べられるように固定。--vmin・--vmax で変えられる）
+FIGURE_SIZE = (7.0, 5.5)     # 図の大きさは版によらず同じ（マスの数と幅だけが版ごとに違う。§17.3・§17.4）
+CONTOUR_LEVELS = 12          # 等高線の本数の目安
 
-# ── 図（§10） ────────────────────────────────────────
-# N_v×N_v ヒートマップ（版ごとに大きさが違う。刻み 7 日・サイクル約半年なら約 26×26。色のみ）。数値表示は既定 False（後から切替可）。
-HEATMAP_SHOW_CELL_VALUES = False
-HEATMAP_VALUE_FMT = "{:.2f}"
-# 重みあり版の表の形（2026-10-22。design.md §15・pretrained_encoders/design.md §15.9）：周期を FRACTION_PARTS 等分した 3 × 3。
-FRACTION_PARTS = 3                 # 列（評価時期）と行（ずれ）の数。刻み ＝ 周期 ÷ 3
-MERGED_DIRNAME = "all_versions"    # 5 版をまとめた表の出力先（<project>/<model>/all_versions/）
-HEATMAP_SHOW_SPREAD = True         # 小さい表（3 × 3）のセルに「± 評価日の間の標準偏差」を書くか（本人判断：設定で外せる）
-SMALL_GRID_MAX = 6                 # この大きさ以下の表は、セルに数字を書く（HEATMAP_SHOW_CELL_VALUES によらず）
-
-
-def fraction_grid() -> bool:
-    """今の版の種類で 3 × 3 を使うか（重みあり版だけ。重みなし版は今までの N_v × N_v）。"""
-    from src.common import settings as pre
-    return pre.ENCODER_VARIANT == "posw"
-
-
-PLOT_METRICS = ["auc", "recall@pos", "f1_plugin"]   # ヒートマップを描く指標。CSV/json は全指標を保存。
-# （2026-10-22 改めた：f1_plugin を足した。重みあり版は F1 で見るため。design.md §15。重みなし版の既存の結果には列がないので描き直しでは飛ばす）
-# （2026-10-21 改めた：旧版は AUC のみ。今回の 6 件は窓長を recall@pos で決めたので recall@pos も描く。design.md §10）
+# ── ならし方（§17.6。R の mgcv。Mac で行う） ──────────────────────
+# 値 ＝ 滑らかな面 te(評価日, ずれ) ＋ 評価日ごとのばらつき ＋ 残り。重みと曜日の項は入れない（2026-12-23 改めた）
+SMOOTH_METRICS = PLOT_METRICS
+# 基底の数 (評価日, ずれ)。仮の値。試し描きで k-index を見て決める（§17.6。--k-day・--k-shift で変えられる）
+SMOOTH_K = (15, 20)
 
 # ── モデル名・出力（§10）──────────────────────────────
 MODEL_NAME = ["set_transformer"]
-SAVE_PER_REPEAT = True
-SAVE_DAILY_METRICS = True    # (評価日, 距離, seed) ごとの指標を保存（位置のまとめ直し用。§10）
 PLOT_DPI = 150

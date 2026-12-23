@@ -9,7 +9,6 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
-import math
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -73,18 +72,20 @@ def changes_summary(project: str) -> dict:
 
 # ── 表の期間（§2.1） ─────────────────────────────────────────
 def pretrain_range(rel_df: pd.DataFrame, project: str) -> dict:
-    """事前学習の表の期間。始まりはデータの始まり（データで決まるので入力の要約に含まれる）、終わりは cutoff の版の公開日。"""
+    """事前学習の表の期間。始まりはデータの始まり（データで決まるので入力の要約に含まれる）、
+    終わりは最後の締め切り（最後の評価の版の 1 つ前のリリースの公開日の、前日の終わり。2026-12-23 改めた。§7.1）。"""
     from src.model.build_encoders import _resolve_cutoff
 
-    cutoff_dt, cutoff_label = _resolve_cutoff(rel_df, project)
+    cutoff_dt, cutoff_label = _resolve_cutoff(rel_df, project, pre.project_config(project)["versions"][-1])
     return {"period": C.PERIOD_PRETRAIN, "start": "data_start", "end": cutoff_dt.isoformat(), "cutoff": cutoff_label}
 
 
 def eval_range(rel_df: pd.DataFrame, project: str) -> dict:
     """評価期間の表の期間（§2.1）：下流が使う最も早い日 − 余裕 〜 最後の評価の版の公開日。
 
-    最も早い日は、5 版それぞれについて、窓長の調査（最大の窓長）の学習データの開始と、距離×時期行列・寄与度分析の
-    レコード生成の開始（窓長の調査の候補の窓長すべてと、今の設定の窓長）を、下流と同じ関数で出した最小。
+    最も早い日は、5 版それぞれについて、窓長の調査（最大の窓長）の学習データの開始と、日単位の精度表の
+    レコード生成の開始（最大のずれ ＝ 今回の周期の 2 倍、窓長は窓長の調査の候補すべて。2026-12-22 改めた。§7.2）を、
+    下流と同じ関数で出した最小。
     """
     from analysis.rq1.concept_drift_detection import binning
     from analysis.rq1.concept_drift_detection import constants as det
@@ -102,9 +103,8 @@ def eval_range(rel_df: pd.DataFrame, project: str) -> dict:
         cs_R, ce_R, _prev = binning.target_cycles(rel_df, project, v)
         cycle = binning.cycle_days(cs_R, ce_R, det.BIN_DAY_ALIGNED)
         for w in windows:
-            step = w if det.DISTANCE_STEP_DAYS is None else int(det.DISTANCE_STEP_DAYS)
-            grid = max(1, math.ceil(cycle / step))
-            starts.append(binning.record_start(ce_R, w, step, grid, det.RECORD_MARGIN_DAYS, det.BIN_DAY_ALIGNED))
+            starts.append(binning.record_start_daily(cs_R, w, det.depth_for(cycle), det.RECORD_MARGIN_DAYS,
+                                                     det.BIN_DAY_ALIGNED))
         ends += [ce_lw, ce_R]
     start = min(starts) - timedelta(days=EVAL_MARGIN_DAYS)
     start = datetime(start.year, start.month, start.day)

@@ -1,65 +1,49 @@
-"""日ごとの値 → マスごとの平均 → 最良の N（design.md §3・§4）。"""
+"""評価日ごとの F1 値 → 1 位の N と上がり幅（design.md §12.3・§12.4 の 1）。"""
 from __future__ import annotations
+
+from datetime import date
 
 import numpy as np
 import pandas as pd
 
 from analysis.rq2.release_best_size import constants
 
+SEP = "|"       # 同着のとき、1 位（最下位）の N を並べる区切り
+
 
 def daily_values(metrics: pd.DataFrame) -> pd.DataFrame:
-    """評価日 × N ごとの F1 値（5 seed の中央値。欠けた seed・NaN を除く。3.4 と同じ決まり）。列 day・size・value。
-    5 seed とも欠けた（評価日 × N）は行を作らない。"""
+    """評価日（行）× N（列）の F1 値（5 seed の中央値。欠けた seed・NaN を除く）。値のないところは NaN。"""
     d = metrics[(metrics["missing"] == 0) & metrics["value"].notna()]
-    return d.groupby(["day", "size"])["value"].median().reset_index()
+    t = d.pivot_table(index="day", columns="size", values="value", aggfunc="median")
+    return t.reindex(columns=list(constants.SIZES)).sort_index()
 
 
-def attach_position(daily: pd.DataFrame, positions: pd.Series) -> pd.DataFrame:
-    """精度表の day → position を付ける。精度表にない日（リリースの日）は落とす（design.md §2）。"""
-    out = daily.merge(positions.rename("position"), left_on="day", right_index=True, how="inner")
-    return out.assign(position=out["position"].astype(int))
+def _names(hit: np.ndarray) -> str:
+    return SEP.join(s for s, h in zip(constants.SIZES, hit) if h)
 
 
-def cell_stats(daily: pd.DataFrame) -> pd.DataFrame:
-    """位置 × N ごとの平均・標準偏差（ddof＝1）・使った日数。N ごとに、その N で値が出た日だけを使う（4.1 と同じ）。"""
-    g = daily.groupby(["position", "size"])["value"]
-    return pd.DataFrame({"mean": g.mean(), "std": g.std(ddof=1), "n_days": g.size()}).reset_index()
-
-
-def pick_best(stats: pd.DataFrame) -> str | None:
-    """1 マスの N 別の表（列 size・mean・std）から最良の N。平均が最大、同じなら標準偏差が小さい方、
-    それでも同じなら N の短い順（lookback_window の select_best.pick_best と同じ決まり。design.md §4）。平均が出ていなければ None。"""
-    d = stats.dropna(subset=["mean"])
-    if d.empty:
-        return None
-    tied = d[d["mean"] == d["mean"].max()]
-    if len(tied) > 1:
-        order = {s: i for i, s in enumerate(constants.SIZES)}
-        tied = tied.assign(_o=tied["size"].map(order)).sort_values(["std", "_o"], na_position="last", kind="stable")
-    return str(tied["size"].iloc[0])
-
-
-def release_rows(method: str, project: str, version: str, daily: pd.DataFrame, selected: str) -> list[dict]:
-    """1 版の 3 マス分の行（best_size.csv の行。design.md §5）。daily は position 付きの日ごとの値。"""
-    stats = cell_stats(daily)
-    rows = []
-    for position in range(constants.N_COLS):
-        s = stats[stats["position"] == position]
-        q = constants.position_display(position)
-        row = {"method": method, "project": project, "version": version, "position": position,
-               "position_display": q, "phase_name": constants.PHASE_NAMES[q]}
-        by = s.set_index("size")
-        for size in constants.SIZES:
-            row[f"mean_{size}"] = by["mean"].get(size, np.nan)
-            row[f"std_{size}"] = by["std"].get(size, np.nan)
-            row[f"n_days_{size}"] = int(by["n_days"].get(size, 0))
-        best = pick_best(s)
-        row["best"] = best
-        row["best_mean"] = row[f"mean_{best}"] if best else np.nan
-        row["selected"] = selected
-        row["selected_mean"] = row[f"mean_{selected}"]
-        row["diff_best_minus_selected"] = row["best_mean"] - row["selected_mean"]
-        row["is_selected_best"] = best == selected
-        row["n_days_any"] = int(daily.loc[daily["position"] == position, "day"].nunique())
-        rows.append(row)
+def version_rows(project: str, version: str, metrics: pd.DataFrame, cs: date, ce: date, selected: str) -> pd.DataFrame:
+    """1 版の評価日 [cs, ce − 1] の全部の日の行。6 通りの N がそろわない日は complete ＝ 0 で、1 位などは空。"""
+    days = [d.date() for d in pd.date_range(cs, ce, inclusive="left")]
+    values = daily_values(metrics)
+    values.index = [date.fromisoformat(str(d)[:10]) for d in values.index]
+    v = values.reindex(days).to_numpy(dtype=float)
+    complete = ~np.isnan(v).any(axis=1)
+    rows = pd.DataFrame({"project": project, "version": version, "day": [d.isoformat() for d in days],
+                         "u": np.arange(len(days)) / len(days), "complete": complete.astype(int)})
+    for j, s in enumerate(constants.SIZES):
+        rows[f"value_{s}"] = v[:, j]
+    first, last = [""] * len(days), [""] * len(days)
+    best = np.full(len(days), np.nan)
+    for i in np.flatnonzero(complete):
+        best[i] = v[i].max()
+        first[i], last[i] = _names(v[i] == v[i].max()), _names(v[i] == v[i].min())
+    rows["first"], rows["last"], rows["best_value"], rows["selected"] = first, last, best, selected
+    rows["gain"] = best - v[:, constants.SIZES.index(selected)]
     return rows
+
+
+def winners(rows: pd.DataFrame, column: str = "first") -> np.ndarray:
+    """6 通りがそろう日（古い順）× N の 0・1（同着は両方 1）。"""
+    names = rows.loc[rows["complete"] == 1, column]
+    return np.array([[float(s in set(x.split(SEP))) for s in constants.SIZES] for x in names]).reshape(-1, len(constants.SIZES))

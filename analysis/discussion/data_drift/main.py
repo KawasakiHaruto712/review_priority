@@ -147,6 +147,9 @@ def main() -> None:
                     help="リポジトリを並べて回す数（既定：CUDA が使える機械なら CPU の上限まで最大 6、Mac などは 1。§6）")
     variant.add_argument(ap)
     args = ap.parse_args()
+    if args.mode == "run":
+        # 2026-12-22：精度表が日単位になり、比べるマスを決め直すまで止める（design.md §10.4）
+        sys.exit("データ変動の確認は、日単位の精度表を見て比べるマスを決めてから直します。まだ回せません（design.md §10.4）")
     # 2026-10-22：run は --variant 必須（上書きを防ぐ）。plot は省略すると重みあり版（design.md §10.1）。
     # 読み先（精度表）と出力先を、版の種類に合わせて切り替える
     from analysis.rq1.concept_drift_detection import constants as det

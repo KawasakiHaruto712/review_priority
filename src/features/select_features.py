@@ -9,6 +9,7 @@ import logging
 import sys
 
 from src.features import table_constants as C
+from src.features.feature_set import MODEL_FEATURES_BY_PROJECT
 from src.features.selection import run
 from src.common.settings import PROJECTS
 
@@ -26,7 +27,11 @@ def main(argv=None) -> int:
         return 1
     kept = run(projects)
     for p, names in kept.items():
-        print(f"{p}: {len(names)} 個")
+        now = MODEL_FEATURES_BY_PROJECT.get(p)
+        same = "今の一覧と同じ" if now is not None and list(now) == list(names) else (
+            f"今の一覧と違う：増えた {sorted(set(names) - set(now or []))}・減った {sorted(set(now or []) - set(names))}"
+            "（事前学習の前に feature_set.py を直す）")
+        print(f"{p}: {len(names)} 個（{same}）")
     print(f"結果：{C.SELECTION_ROOT}")
     return 0
 

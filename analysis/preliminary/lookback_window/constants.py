@@ -12,7 +12,7 @@ OUTPUT_ROOT = RESULTS_DIR / "preliminary" / "lookback_window"
 # 参考の代表 PROJECT = "nova" はどこからも使っていなかったので 2026-10-15 に廃止した（design.md §12）。
 
 # プロジェクト別設定：project -> {"cutoff": 版ラベル, "versions": チューニング5版}。
-# cutoff は使う事前学習エンコーダ（pretrained_encoders の保存物）の cutoff ラベル。
+# cutoff は最初の評価の版の 1 つ前のリリース。使うエンコーダの cutoff は版ごとに cutoff_for(project, version) で引く。
 # pretrained_encoders/constants.py と同じ内容を、本ディレクトリも自己完結で保持する（重複は許容）。
 # PROJECTS は今回の論文の 6 件（2026-10-15 に OpenStack 6 件から切り替えた。design.md §2）。
 PROJECTS = {
@@ -43,9 +43,11 @@ def project_config(project: str) -> dict:
     return cfg
 
 
-def cutoff_for(project: str) -> str:
-    """その project の事前学習 cutoff ラベルを返す。"""
-    return project_config(project)["cutoff"]
+def cutoff_for(project: str, version: str) -> str:
+    """評価する版のエンコーダの cutoff ラベル ＝ [cutoff] + versions の並びで 1 つ前の版
+    （2026-12-22 改めた：版ごと。design.md §19・pretrained_encoders/design.md §17.2）。"""
+    from src.common import settings as pre
+    return pre.cutoff_for_version(project, version)
 
 
 def versions_for(project: str) -> list[str]:

@@ -23,6 +23,7 @@ from src.features import table_constants as C
 from src.features import fingerprint
 from src.features import record_builder
 from src.features import feature_builder
+from src.features.feature_set import MODEL_FEATURES_BY_PROJECT
 from src.features.code.constants import CODE_FEATURES
 from src.features.code.index import CodeFeatureIndex
 from src.features.extra import common, status, ticket, waiting
@@ -247,21 +248,47 @@ def build_project(project: str, period: str = C.PERIOD_PRETRAIN, root: Path = C.
     detector = BotDetector(host_of(project))
     all_prs = feature_builder.build_all_prs_df(changes, detector)
     observation_end = pd.Timestamp(all_prs["updated"].max()).to_pydatetime()   # record_builder の観測の終わりと同じ
+    data_start = all_prs["created"].min().to_pydatetime()                      # データの始まり
     if period == C.PERIOD_PRETRAIN:
-        pool_start = all_prs["created"].min().to_pydatetime()                  # データの始まり
+        pool_start = data_start
     else:
         pool_start = datetime.fromisoformat(rng["start"])
+        if pool_start < data_start:      # 2026-12-22（§7.3）：選び直しで見た範囲の外に出るので止める
+            raise TableError(f"[{project}] 評価期間の表の始まり（{pool_start}）がデータの始まり（{data_start}）より前です")
     cycle_end = datetime.fromisoformat(rng["end"])
     code_index = CodeFeatureIndex.load(project)   # 版ごとの表が 100 分そろっていない・error があれば止める（§2.2）
     logger.info(f"[{project}] {period} の表を作る：{pool_start} 〜 {cycle_end}（コードの特徴量の版 {len(code_index)}）")
     arr, stats = build_arrays(changes, project, pool_start, cycle_end, detector, all_prs, rel_df,
                               ticket.load_main_branches(project), code_index=code_index)
+    stats["kept_filled_counts"] = kept_filled_counts(project, arr["filled"])   # 使う特徴量に入った代わりの値（§7.3）
     path = save_table(arr, path.parent, period)
     meta = build_meta(project, period, rng, pool_start, cycle_end, observation_end, stats, time.perf_counter() - t0, fp)
     with open(meta_path, "w", encoding="utf-8") as fh:
         json.dump(meta, fh, ensure_ascii=False, indent=2)
     logger.info(f"[{project}] 書いた：{path}（{stats['rows']} 行、{meta['environment']['elapsed_sec']} 秒）")
+    stop_if_kept_filled(project, period, meta)
     return path
+
+
+def kept_filled_counts(project: str, filled: np.ndarray) -> dict[str, int] | None:
+    """モデルに使う特徴量のうち、代わりの値が入ったものの件数（1 件以上だけ。§7.3。2026-12-22）。
+
+    一覧のないリポジトリ（選び直しをしていない OpenStack など）は確かめようがないので None。
+    """
+    kept = MODEL_FEATURES_BY_PROJECT.get(project)
+    if kept is None:
+        return None
+    counts = {n: int(filled[:, k].sum()) for k, n in enumerate(C.FILLABLE_NAMES) if n in kept}
+    counts.update({n: -1 for n in C.UNDEFINED_WITHOUT_CODE if n in kept})     # 表に印がなく、選び直しで必ず外す 4 個
+    return {n: c for n, c in counts.items() if c != 0}
+
+
+def stop_if_kept_filled(project: str, period: str, meta: dict) -> None:
+    """使う特徴量に代わりの値が入っていれば止める（§7.3。選び直しの前提が崩れたので、本人に知らせる）。"""
+    bad = (meta.get("result") or {}).get("kept_filled_counts")
+    if bad:
+        raise TableError(f"[{project}] {period} の表で、使う特徴量に代わりの値が入っています：{bad}"
+                         f"（選び直しの前提と違います。feature_table/design.md §7.3）")
 
 
 MISSING_FINGERPRINT = "指紋がない"
@@ -308,6 +335,7 @@ def ensure_table(project: str, period: str = C.PERIOD_PRETRAIN, features: list[s
     if not path.exists():
         logger.warning(f"[{project}] {period} の表がないので、今から作ります（数時間かかることがあります）")
         build_project(project, period, root)
+    stop_if_kept_filled(project, period, json.loads(_meta.read_text(encoding="utf-8")))   # 2026-12-22（§7.3）
     diffs = check_table(project, period, root, rel_df)
     if diffs:
         rec = _record_warning(project, period, root, diffs)

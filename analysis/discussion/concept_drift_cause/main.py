@@ -437,6 +437,10 @@ def _parse_args():
 
 if __name__ == "__main__":
     args = _parse_args()
+    if args.mode == "compute":
+        # 2026-12-22：精度表が日単位になり、daily_metrics の distance の意味が「段」から「日」に変わった。
+        # 3 × 3 のマスのまま読むと黙って別の値になるので、計算するマスを決め直すまで止める（design.md §11.10）
+        sys.exit("寄与度の計算は、日単位の精度表を見て計算するマスを決めてから直します。まだ回せません（design.md §11.10）")
     _v = variant.apply(variant.resolve(args.variant, writing=(args.mode == "compute")), constants)
     constants.set_variant_roots(_v)   # 精度表の probe・daily_metrics の読み先も版の種類に合わせる（design.md §11.6）
     if args.mode == "compute":
