@@ -13,7 +13,7 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from src.features.feature_set import model_features
+from src.features.feature_set import SELECTED_NAME, model_features
 from src.model import set_transformer as st
 from src.common import settings as constants
 from src.model import variant
@@ -21,7 +21,9 @@ from src.model import variant
 
 def _cutoff_dir(project: str, cutoff: str) -> Path:
     """版の種類で分ける（2026-10-22。design.md §15.2）：重みなし版 cutoff_<版>、重みあり版 cutoff_<版>_posw。"""
-    return constants.OUTPUT_ROOT / project / variant.cutoff_dirname(cutoff, constants.ENCODER_VARIANT)
+    # 従来の 14 個（constants.ENCODER_FEATURE_SET = "old14"）は cutoff_<版>_posw_old14（2026-12-24。§18.2）
+    return constants.OUTPUT_ROOT / project / variant.cutoff_dirname(cutoff, constants.ENCODER_VARIANT,
+                                                                    constants.ENCODER_FEATURE_SET)
 
 
 def _seed_dir(project: str, cutoff: str, seed_idx: int) -> Path:
@@ -29,9 +31,10 @@ def _seed_dir(project: str, cutoff: str, seed_idx: int) -> Path:
 
 
 def _base_config(project: str, cutoff: str, seed_idx: int) -> dict:
-    names = model_features(project)   # そのリポジトリの一覧（§16.2。2026-12-16）
+    names = model_features(project, constants.ENCODER_FEATURE_SET)   # そのリポジトリの一覧（§16.2。2026-12-16）
     return {
         "project": project, "cutoff": cutoff, "seed": seed_idx,
+        "feature_set": constants.ENCODER_FEATURE_SET,        # 一覧の名前（§18.2。2026-12-24。記録のない古い保存は selected）
         "feature_names": names, "feature_dim": len(names),   # モデルの入力の並び（§6・§16.2）
         "d_model": constants.D_MODEL, "n_layers": constants.N_LAYERS, "n_heads": constants.N_HEADS,
         "ffn_dim": constants.FFN_DIM, "dropout": constants.DROPOUT, "max_set_size": constants.MAX_SET_SIZE,
@@ -71,8 +74,13 @@ class FeatureMismatchError(RuntimeError):
 def check_feature_names(config: dict, project: str, cutoff: str) -> None:
     """保存した config の feature_names が、今のそのリポジトリの一覧 model_features(project) と（並びも含めて）違えば止める
     （design.md §6。2026-10-18。2026-12-16 にリポジトリごとの一覧と比べる形に改めた。§16.2）。"""
+    want = constants.ENCODER_FEATURE_SET
+    saved_set = config.get("feature_set", SELECTED_NAME)     # 2026-12-24 より前の保存には記録がなく、全部 selected（§18.2）
+    if saved_set != want:
+        raise FeatureMismatchError(f"[{project} cutoff={cutoff}] 保存したエンコーダの特徴量の一覧は {saved_set} で、"
+                                   f"今読もうとしている {want} と違います（design.md §18.2）")
     saved = list(config.get("feature_names") or [])
-    now = model_features(project)
+    now = model_features(project, want)
     if saved != now:
         only_saved = [n for n in saved if n not in now]
         only_now = [n for n in now if n not in saved]

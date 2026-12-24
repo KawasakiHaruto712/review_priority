@@ -33,6 +33,7 @@ from src.model import build_encoders
 from src.model import store
 from src.model import set_transformer as st
 from src.common import settings as pre_constants
+from src.features.feature_set import SELECTED_NAME
 from src.model import variant
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s",
@@ -58,6 +59,11 @@ def _resolve_seeds(project: str, version: str, n_seeds: int | None) -> list[int]
         if not saved:
             raise RuntimeError("事前学習モデルの作成に失敗しました。")
     return saved if n_seeds is None else saved[:n_seeds]
+
+
+def _is_selected() -> bool:
+    """選び直した一覧のエンコーダを使っているか（False なら従来の 14 個。2026-12-24）。"""
+    return pre_constants.ENCODER_FEATURE_SET == SELECTED_NAME
 
 
 def run(project: str, versions: list[str], n_seeds: int | None) -> None:
@@ -92,8 +98,9 @@ def run(project: str, versions: list[str], n_seeds: int | None) -> None:
         variant.warn_if_exists(result_io.version_dir(project, version), f"{project} {version}")   # 上書きの警告（§17）
         pred_rows, metric_rows = [], []
         for seed_idx, (encoder, general_head, scaler, _cfg) in zip(seeds, loaded):
+            # 従来の 14 個は、チューニングなし（general）だけを計算する（pretrained_encoders/design.md §18.3。2026-12-24）
             pr, mr = window_sweep.run_sweep(day_sets, eval_dates, encoder, general_head, scaler,
-                                            seed_idx, device)
+                                            seed_idx, device, windows=None if _is_selected() else [])
             pred_rows.extend(pr)
             metric_rows.extend(mr)
 
@@ -164,13 +171,16 @@ def main() -> None:
     ap.add_argument("--versions", nargs="*", default=None,
                     help="対象バージョン（既定は PROJECTS の5版を使用。例 30.0.0）")
     variant.add_argument(ap)
+    variant.add_feature_set_argument(ap)
     ap.add_argument("--workers", type=int, default=None,
                     help="リポジトリを並べて回す数（既定：CUDA なら --gpu-share から自動、Mac などは 1。design.md §17）")
     ap.add_argument("--gpu-share", type=float, default=parallel.DEFAULT_GPU_SHARE,
                     help="並べたプロセス全体で使ってよい GPU のメモリの割合（既定 0.25 ＝ 1/4。誰も使っていなければ 1.0 まで）")
     args = ap.parse_args()
     writing = args.mode in ("run", "recompute")                  # 書き込みをするモードは --variant 必須（design.md §17）
-    v = variant.apply(variant.resolve(args.variant, writing), constants)
+    v = variant.apply(variant.resolve(args.variant, writing), constants, feature_set=args.feature_set)
+    if not _is_selected() and args.mode != "run":
+        raise SystemExit("--feature-set old14 は --mode run だけで使えます（窓長ごとの値がないため、図・順位・窓長の選択はしない）")
 
     # --project 未指定（または 'all'）なら constants.PROJECTS の全プロジェクトを順に回す
     if args.project in (None, "all"):
@@ -182,13 +192,13 @@ def main() -> None:
             logger.warning(f"GPU のメモリを全体の {args.gpu_share:.0%} まで使います（既定の 1/4 を超えています）")
         w, frac = parallel.decide(len(projects), use_gpu=True, gpu_share=args.gpu_share, workers=args.workers)
         if w > 1:
-            child = ["--mode", "run", "--variant", v, "--metric", args.metric]
+            child = ["--mode", "run", "--variant", v, "--feature-set", args.feature_set, "--metric", args.metric]
             if args.versions:
                 child += ["--versions", *args.versions]
             if args.n_seeds:
                 child += ["--n-seeds", str(args.n_seeds)]
             failed = parallel.run_children("analysis.preliminary.lookback_window.main", projects, child, w,
-                                           frac, variant.log_name("lookback_window", v))
+                                           frac, variant.log_name("lookback_window", v, args.feature_set))
             sys.exit(1 if failed else 0)
         if frac is not None and not os.environ.get("RP_CUDA_MEMORY_FRACTION"):
             pre_constants.CUDA_MEMORY_FRACTION = frac           # 1 つで回すときは --gpu-share をそのまま使う
@@ -216,6 +226,8 @@ def main() -> None:
         logger.info(f"===== プロジェクト: {project}（{len(versions)}版）=====")
         if args.mode == "run":
             run(project, versions, args.n_seeds)
+            if not _is_selected():
+                continue                                    # 窓長ごとの値がないので、表と折れ線は作らない
             draw(project, versions, args.metric, windows, draw_general)
         elif args.mode == "recompute":
             recompute(project, versions)

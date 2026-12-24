@@ -71,7 +71,7 @@ def check_saved_ends(project: str, version: str, rel_df: pd.DataFrame | None = N
 def load_pretrain_table(project: str, rel_df: pd.DataFrame | None = None) -> dict:
     """事前学習の表（そのリポジトリの特徴量の列だけ。なければ作る。feature_table/design.md §2.6・§7.1）。"""
     from src.features.table import ensure_table
-    return ensure_table(project, "pretrain", features=model_features(project), rel_df=rel_df)
+    return ensure_table(project, "pretrain", features=model_features(project, constants.ENCODER_FEATURE_SET), rel_df=rel_df)
 
 
 def missing_seeds(project: str, cutoff: str, n: int) -> list[int]:
@@ -108,7 +108,8 @@ def build_and_save(project: str, version: str, n: int | None = None, seed_indice
     #    2026-12-22：表は最後の締め切りまであるので、この版の締め切りまでを切り出す（design.md §17.7）
     from src.features.sets import day_sets_until
 
-    features = model_features(project)   # そのリポジトリの一覧（なければ止める。design.md §16.1）
+    # そのリポジトリの一覧（なければ止める。design.md §16.1）。--feature-set old14 なら従来の 14 個（§18）
+    features = model_features(project, constants.ENCODER_FEATURE_SET)
     tab = load_pretrain_table(project, rel_df) if table is None else table
     pre_sets = day_sets_until(tab, cutoff_dt, features=features, max_set_size=constants.MAX_SET_SIZE)
     del tab
@@ -187,12 +188,14 @@ def main() -> None:
     ap.add_argument("--n", type=int, default=None,
                     help="版ごとに作るエンコーダ数（既定 constants.N_REPEATS）")
     variant.add_argument(ap)
+    variant.add_feature_set_argument(ap)
     ap.add_argument("--workers", type=int, default=None,
                     help="リポジトリを並べて回す数（既定：CUDA なら --gpu-share から自動、Mac などは 1。design.md §14.7・§15.6）")
     ap.add_argument("--gpu-share", type=float, default=parallel.DEFAULT_GPU_SHARE,
                     help="並べたプロセス全体で使ってよい GPU のメモリの割合（既定 0.25 ＝ 1/4。誰も使っていなければ 1.0 まで）")
     args = ap.parse_args()
-    v = variant.apply(variant.resolve(args.variant, writing=True))      # 事前学習は書き込みをするので --variant 必須（§15.2）
+    # 事前学習は書き込みをするので --variant 必須（§15.2）
+    v = variant.apply(variant.resolve(args.variant, writing=True), feature_set=args.feature_set)
     projects = list(constants.PROJECTS) if args.project in (None, "all") else [args.project]
     if args.version and len(projects) > 1:
         raise SystemExit("--version は --project で 1 件に絞ったときだけ使えます")
@@ -200,9 +203,9 @@ def main() -> None:
         logger.warning(f"GPU のメモリを全体の {args.gpu_share:.0%} まで使います（既定の 1/4 を超えています）")
     w, frac = parallel.decide(len(projects), use_gpu=True, gpu_share=args.gpu_share, workers=args.workers)
     if w > 1:                   # リポジトリごとに別々のプロセスで並べる（§15.6）。子は --project 1 件・--workers 1 で同じ入口を呼ぶ
-        child = ["--variant", v] + (["--n", str(args.n)] if args.n else [])
+        child = ["--variant", v, "--feature-set", args.feature_set] + (["--n", str(args.n)] if args.n else [])
         bad = parallel.run_children("src.model.build_encoders", projects,
-                                    child, w, frac, variant.log_name("pretrained_encoders", v))
+                                    child, w, frac, variant.log_name("pretrained_encoders", v, args.feature_set))
         sys.exit(1 if bad else 0)
     if frac is not None and not os.environ.get("RP_CUDA_MEMORY_FRACTION"):
         constants.CUDA_MEMORY_FRACTION = frac                   # 1 つで回すときは --gpu-share をそのまま使う

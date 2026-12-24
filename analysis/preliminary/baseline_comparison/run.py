@@ -1,4 +1,6 @@
-"""評価日ごとに全期間で作り直して予測し、指標を出して保存する（design.md §3〜§5）。
+"""評価日ごとに全期間で作り直して予測し、指標を出して保存する（design.md §3〜§5。daily）。
+
+リリースごとに作るほう（release。§9.2）は release.py。
 
 1 日ごとに partial のファイルへ追記し、もう一度回すと済んだ (日, seed) を飛ばす。1 日の例外は error として残して次の日へ進み、
 もう一度回したときに取り直す。版の全評価日が済んだら metrics.csv・predictions.csv.gz に書き出す。
@@ -35,8 +37,7 @@ def make_brf(seed: int, n_jobs: int):
     版によって違うモデルにならないよう、0.14 の既定の 3 つを明示して渡す。
     """
     from imblearn.ensemble import BalancedRandomForestClassifier
-    return BalancedRandomForestClassifier(n_estimators=100, sampling_strategy="all", replacement=True, bootstrap=False,
-                                          random_state=seed, n_jobs=n_jobs)
+    return BalancedRandomForestClassifier(**C.MODEL_PARAMS["brf"], random_state=seed, n_jobs=n_jobs)
 
 
 MODEL_FACTORIES: dict[str, Callable[[int, int], object]] = {"brf": make_brf}
@@ -88,9 +89,14 @@ def _git_commit() -> str | None:
 
 
 def _versions() -> dict:
-    import imblearn
-    import sklearn
-    return {"numpy": np.__version__, "scikit-learn": sklearn.__version__, "imbalanced-learn": imblearn.__version__}
+    from importlib.metadata import PackageNotFoundError, version
+    out = {}
+    for name in ("numpy", "scikit-learn", "imbalanced-learn", "xgboost", "lightgbm", "torch", "torch-geometric"):
+        try:
+            out[name] = version(name)
+        except PackageNotFoundError:                   # 使わないモデルの道具が入っていなくても止めない
+            out[name] = None
+    return out
 
 
 def write_meta(out_dir: Path, meta: dict) -> None:
