@@ -5,6 +5,8 @@
   --mode plot         : 保存済み metrics.csv から描画のみ（モデルを回さない）
   --mode recompute    : 生予測 predictions.csv.gz から指標テーブルを作り直す（モデル再実行なし）
 
+確認用の窓長（3M・135d・6M と、1 つ前のリリース期間に対する割合）は --mode run --window-set extra（出力先は posw/extra/。design.md §20）。
+
 描画指標は --metric で選択（既定 auc）。--windows で描く窓長を選択。--no-general で基準線を外す。
 
 実行（2026-10-22：run・recompute は --variant 必須。posw ＝ 重みあり版の出力は lookback_window/posw/ の下。design.md §17）:
@@ -27,7 +29,7 @@ from analysis.preliminary.lookback_window import metrics as M
 from analysis.preliminary.lookback_window import ranking
 from analysis.preliminary.lookback_window import rank_io, result_io
 from analysis.preliminary.lookback_window import window_sweep
-from analysis.preliminary.lookback_window import constants, parallel
+from analysis.preliminary.lookback_window import constants, extra_windows, parallel
 from analysis.preliminary.lookback_window import plotter, table
 from src.model import build_encoders
 from src.model import store
@@ -66,8 +68,8 @@ def _is_selected() -> bool:
     return pre_constants.ENCODER_FEATURE_SET == SELECTED_NAME
 
 
-def run(project: str, versions: list[str], n_seeds: int | None) -> None:
-    """モデルを走らせて生予測・指標を保存し、表＋折れ線を描く。"""
+def run(project: str, versions: list[str], n_seeds: int | None, window_set: str = "main") -> None:
+    """モデルを走らせて生予測・指標を保存する。window_set="extra" なら確認用の窓長（design.md §20）。"""
     rel_df = load_release_dates()
     # 特徴量は feature_table の評価期間の表から読む（2026-10-18 改めた。design.md §3。なければ作り、指紋が違えば止める）
     from src.features.table import ensure_table
@@ -78,6 +80,7 @@ def run(project: str, versions: list[str], n_seeds: int | None) -> None:
     for version in versions:
         try:
             cs_R, ce_R = window_sweep.release_cycle(rel_df, project, version)
+            prev_days = extra_windows.prev_cycle_days(rel_df, project, version) if window_set == "extra" else None
         except ValueError as e:
             logger.warning(f"スキップ [{project} {version}]: {e}")
             continue
@@ -88,7 +91,13 @@ def run(project: str, versions: list[str], n_seeds: int | None) -> None:
         loaded = [store.load_pretrained(project, cutoff, s, device) for s in seeds]
         # 集合に入れる特徴量は、読み込んだエンコーダの並び（＝そのリポジトリの一覧。pretrained_encoders/design.md §16.3・§16.4）
         features = list(loaded[0][3]["feature_names"])
+        # 従来の 14 個は、チューニングなし（general）だけを計算する（pretrained_encoders/design.md §18.3。2026-12-24）
+        windows = None if _is_selected() else []
         span_start = window_sweep.span_start_for(cs_R)
+        if window_set == "extra":
+            windows = extra_windows.extra_windows(prev_days)
+            span_start = window_sweep.span_start_for(cs_R, windows.values())
+            logger.info(f"確認用の窓長（1 つ前のリリース期間 {prev_days} 日）: {windows}")
         logger.info(f"--- {project} {version}（サイクル {cs_R.date()}〜{ce_R.date()} / "
                     f"学習データ開始 {span_start.date()}）---")
         day_sets = window_sweep.build_day_sets(feat_table, span_start, ce_R, features)
@@ -98,14 +107,15 @@ def run(project: str, versions: list[str], n_seeds: int | None) -> None:
         variant.warn_if_exists(result_io.version_dir(project, version), f"{project} {version}")   # 上書きの警告（§17）
         pred_rows, metric_rows = [], []
         for seed_idx, (encoder, general_head, scaler, _cfg) in zip(seeds, loaded):
-            # 従来の 14 個は、チューニングなし（general）だけを計算する（pretrained_encoders/design.md §18.3。2026-12-24）
             pr, mr = window_sweep.run_sweep(day_sets, eval_dates, encoder, general_head, scaler,
-                                            seed_idx, device, windows=None if _is_selected() else [])
+                                            seed_idx, device, windows=windows)
             pred_rows.extend(pr)
             metric_rows.extend(mr)
 
         result_io.save_predictions(pred_rows, project, version, device=str(device))
         result_io.save_metrics(metric_rows, project, version)
+        if window_set == "extra":
+            result_io.save_windows(prev_days, windows, project, version)
         logger.info(f"保存: {result_io.version_dir(project, version)}")
 
 
@@ -172,6 +182,9 @@ def main() -> None:
                     help="対象バージョン（既定は PROJECTS の5版を使用。例 30.0.0）")
     variant.add_argument(ap)
     variant.add_feature_set_argument(ap)
+    ap.add_argument("--window-set", choices=list(constants.WINDOW_SET_NAMES), default="main",
+                    help="窓長の候補：main（本文の 6 通り。既定）／extra（確認用の長い固定日数と、リリース期間に対する割合。"
+                         "--mode run --variant posw だけ。出力先は posw/extra/。design.md §20）")
     ap.add_argument("--workers", type=int, default=None,
                     help="リポジトリを並べて回す数（既定：CUDA なら --gpu-share から自動、Mac などは 1。design.md §17）")
     ap.add_argument("--gpu-share", type=float, default=parallel.DEFAULT_GPU_SHARE,
@@ -181,6 +194,11 @@ def main() -> None:
     v = variant.apply(variant.resolve(args.variant, writing), constants, feature_set=args.feature_set)
     if not _is_selected() and args.mode != "run":
         raise SystemExit("--feature-set old14 は --mode run だけで使えます（窓長ごとの値がないため、図・順位・窓長の選択はしない）")
+    extra = args.window_set == "extra"
+    if extra:
+        if args.mode != "run" or v != variant.POSW or not _is_selected():
+            raise SystemExit("--window-set extra は --mode run --variant posw --feature-set selected だけで使えます（design.md §20.5）")
+        constants.OUTPUT_ROOT = constants.OUTPUT_ROOT / constants.EXTRA_DIRNAME      # 6 通りの結果を上書きしない
 
     # --project 未指定（または 'all'）なら constants.PROJECTS の全プロジェクトを順に回す
     if args.project in (None, "all"):
@@ -192,13 +210,14 @@ def main() -> None:
             logger.warning(f"GPU のメモリを全体の {args.gpu_share:.0%} まで使います（既定の 1/4 を超えています）")
         w, frac = parallel.decide(len(projects), use_gpu=True, gpu_share=args.gpu_share, workers=args.workers)
         if w > 1:
-            child = ["--mode", "run", "--variant", v, "--feature-set", args.feature_set, "--metric", args.metric]
+            child = ["--mode", "run", "--variant", v, "--feature-set", args.feature_set, "--metric", args.metric,
+                     "--window-set", args.window_set]
             if args.versions:
                 child += ["--versions", *args.versions]
             if args.n_seeds:
                 child += ["--n-seeds", str(args.n_seeds)]
-            failed = parallel.run_children("analysis.preliminary.lookback_window.main", projects, child, w,
-                                           frac, variant.log_name("lookback_window", v, args.feature_set))
+            log_name = variant.log_name("lookback_window", v, args.feature_set) + ("_extra" if extra else "")
+            failed = parallel.run_children("analysis.preliminary.lookback_window.main", projects, child, w, frac, log_name)
             sys.exit(1 if failed else 0)
         if frac is not None and not os.environ.get("RP_CUDA_MEMORY_FRACTION"):
             pre_constants.CUDA_MEMORY_FRACTION = frac           # 1 つで回すときは --gpu-share をそのまま使う
@@ -225,9 +244,9 @@ def main() -> None:
         versions = args.versions if args.versions else constants.versions_for(project)
         logger.info(f"===== プロジェクト: {project}（{len(versions)}版）=====")
         if args.mode == "run":
-            run(project, versions, args.n_seeds)
-            if not _is_selected():
-                continue                                    # 窓長ごとの値がないので、表と折れ線は作らない
+            run(project, versions, args.n_seeds, args.window_set)
+            if extra or not _is_selected():
+                continue            # 確認用の窓長は結果を見てから表を決める（§20）。従来の 14 個は窓長ごとの値がない
             draw(project, versions, args.metric, windows, draw_general)
         elif args.mode == "recompute":
             recompute(project, versions)

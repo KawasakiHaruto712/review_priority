@@ -34,6 +34,9 @@ python -m analysis.preliminary.lookback_window.main --mode recompute
 python -m analysis.preliminary.lookback_window.main --mode rank --metric f1_plugin
 python -m analysis.preliminary.lookback_window.main --mode report
 python -m analysis.preliminary.lookback_window.main --mode select
+
+# 確認用の窓長（3M・135d・6M と、1 つ前のリリース期間に対する割合 9 通り）。上の結果・窓長の選択には影響しない
+python -m analysis.preliminary.lookback_window.main --mode run --variant posw --window-set extra
 ```
 
 ### 主なオプション
@@ -51,6 +54,10 @@ data/results/preliminary/lookback_window/<project>/   # 重みあり版は lookb
   <version>/lines_<metric>.png   # 補助：素の折れ線（窓長ごと・日次）
   summary/summary_<metric>.png   # 主成果物：窓長×バージョンの要約表（右端 Ave＝横断平均）
   summary/summary_<metric>.csv
+
+data/results/preliminary/lookback_window/posw/extra/<project>/<version>/   # --window-set extra。図・表は作らない
+  predictions.csv.gz・metrics.csv   # 上と同じ形。window は 3M・135d・6M・r0.5〜r100（r の数字は %）
+  windows.json                      # 1 つ前のリリース期間の長さと、名前ごとの実際の日数
 ```
 
 - **要約表**：行＝窓長（2M/1M/2w/1w/3d/1d）、列＝バージョン。セル＝指標値＋小さく欠測量。**右端 Ave＝バージョン横断平均（＝どの窓長が平均的に良いか＝本分析の主結論）**。
@@ -68,6 +75,7 @@ lookback_window/
   main.py             # モード分岐（run / plot / recompute / rank / report / select）
   constants.py        # 設定
   window_sweep.py     # 窓切り出し・欠測ガード・per-(day,window) probe
+  extra_windows.py    # 確認用の窓長（割合 → 日数）
   metrics.py          # AUC/precision/recall/F1/top-k/MAP/正規化順位/MRR
   result_io.py        # 生予測・指標テーブルの保存/読込
   table.py            # 要約表

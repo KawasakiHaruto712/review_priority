@@ -63,6 +63,15 @@ N_SEEDS = None                 # None なら保存済み全 seed
 WINDOWS_DAYS = [1, 3, 7, 14, 30, 60]
 WINDOW_LABELS = {1: "1d", 3: "3d", 7: "1w", 14: "2w", 30: "1M", 60: "2M"}
 
+# ── 確認用の窓長（design.md §20。2027-01-01） ─────────────────
+# 本文の検証は上の 6 通り。ここの窓長は結果だけを出し、代表の窓長の選択・RQ1・RQ2 には使わない。
+# WINDOWS_DAYS に足すと特徴量の表の期間（fingerprint.eval_range）や窓長の選択まで変わるので、別に置く。
+WINDOW_SET_NAMES = ("main", "extra")
+EXTRA_DIRNAME = "extra"                                   # 出力先は <OUTPUT_ROOT>/extra/<project>/<version>/
+EXTRA_FIXED_DAYS = {"3M": 90, "135d": 135, "6M": 180}     # 名前 -> 日数
+# 名前 -> 1 つ前のリリース期間に対する割合（%）。180 日を基準に、1・3・7・14・30・60・90・135・180 日と対応する
+EXTRA_RATIO_PERCENT = {"r0.5": 0.5, "r2": 2, "r4": 4, "r8": 8, "r17": 17, "r33": 33, "r50": 50, "r75": 75, "r100": 100}
+
 # ── 指標（design.md §7。全部出す → 描画は後から選ぶ） ──────────────
 CLASSIFY_THRESHOLD = 0.5
 K_LIST = [5, 10, 20]           # top-k（＋その日の正例数 '@pos' も自動で出す）
