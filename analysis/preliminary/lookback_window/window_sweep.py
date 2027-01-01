@@ -71,14 +71,25 @@ def _metric_row(day, window, seed, n_pos_e, n_neg_e, n_pos_t, n_neg_t,
     return row
 
 
+def _labels_by_days(windows) -> dict[int, list[str]]:
+    """{日数: [名前, ...]}。日数が同じ窓長は 1 回だけ学習し、結果をすべての名前で保存する（design.md §20.4）。"""
+    if not isinstance(windows, dict):
+        windows = {constants.WINDOW_LABELS.get(W, f"{W}d"): W for W in windows}
+    out: dict[int, list[str]] = {}
+    for label, W in windows.items():
+        out.setdefault(W, []).append(label)
+    return out
+
+
 def run_sweep(day_sets_by_date: dict, eval_dates: list, encoder, general_head, scaler,
               seed: int, device, windows=None):
     """1 エンコーダ（seed）分のスイープ。(pred_rows, metric_rows) を返す。
 
+    windows:     日数の一覧（名前は WINDOW_LABELS）か、{名前: 日数}（design.md §20）。None なら WINDOWS_DAYS
     pred_rows:   (day, window, seed, change_id, y_true, score)
     metric_rows: 上記 _metric_row の dict（day×window×seed。汎用ヘッドは window='general'）
     """
-    windows = constants.WINDOWS_DAYS if windows is None else windows
+    labels_by_days = _labels_by_days(constants.WINDOWS_DAYS if windows is None else windows)
 
     # 全日の集合を 1 回だけ埋め込み（凍結エンコーダ。使い回す）
     all_dates = sorted(day_sets_by_date)
@@ -113,8 +124,7 @@ def run_sweep(day_sets_by_date: dict, eval_dates: list, encoder, general_head, s
                 pred_rows.append((day_iso, "general", seed, cid, yt_i, yp_i))
 
         # ── 各窓長で probe を貼り直す ──
-        for W in windows:
-            wlabel = constants.WINDOW_LABELS.get(W, f"{W}d")
+        for W, wlabels in labels_by_days.items():
             train_end = X - timedelta(days=1)          # 前日まで（評価日自身は予測対象なので入れない）
             # 注：Δ=1日 前提での「前日」。将来 Δ を変える場合はここを X−Δ（Δ日前）にする。
             train_start = train_end - timedelta(days=W - 1)
@@ -132,29 +142,30 @@ def run_sweep(day_sets_by_date: dict, eval_dates: list, encoder, general_head, s
                 reason = ""
 
             if reason:
-                metric_rows.append(_metric_row(day_iso, wlabel, seed, n_pos_e, n_neg_e,
-                                                n_pos_t, n_neg_t, True, reason, None))
+                metric_rows.extend(_metric_row(day_iso, wlabel, seed, n_pos_e, n_neg_e,
+                                               n_pos_t, n_neg_t, True, reason, None) for wlabel in wlabels)
                 continue
 
             tembeds = [emb_by_date[d] for d in tdates]
             head = st.train_probe(tembeds, tsets, seed, device)
             if head is None:  # 念のため（ガード通過後でも単クラス等）
-                metric_rows.append(_metric_row(day_iso, wlabel, seed, n_pos_e, n_neg_e,
-                                                n_pos_t, n_neg_t, True, "train_probe_none", None))
+                metric_rows.extend(_metric_row(day_iso, wlabel, seed, n_pos_e, n_neg_e,
+                                               n_pos_t, n_neg_t, True, "train_probe_none", None) for wlabel in wlabels)
                 continue
 
             rows = st.predict(head, [eval_emb], [eval_set], device)
             mv = M.compute_day_metrics([r[0] for r in rows], [r[1] for r in rows],
                                        constants.K_LIST, constants.CLASSIFY_THRESHOLD)
-            metric_rows.append(_metric_row(day_iso, wlabel, seed, n_pos_e, n_neg_e,
-                                           n_pos_t, n_neg_t, False, "", mv))
-            for yt_i, yp_i, cid, _t in rows:
-                pred_rows.append((day_iso, wlabel, seed, cid, yt_i, yp_i))
+            for wlabel in wlabels:
+                metric_rows.append(_metric_row(day_iso, wlabel, seed, n_pos_e, n_neg_e,
+                                               n_pos_t, n_neg_t, False, "", mv))
+                for yt_i, yp_i, cid, _t in rows:
+                    pred_rows.append((day_iso, wlabel, seed, cid, yt_i, yp_i))
 
     return pred_rows, metric_rows
 
 
-def span_start_for(cs_R: datetime) -> datetime:
-    """最長窓＋前日ぶん手前まで遡った学習データ開始点。"""
-    back = 1 + max(constants.WINDOWS_DAYS)
+def span_start_for(cs_R: datetime, windows_days=None) -> datetime:
+    """最長窓＋前日ぶん手前まで遡った学習データ開始点。windows_days（日数の一覧）を省くと WINDOWS_DAYS。"""
+    back = 1 + max(constants.WINDOWS_DAYS if windows_days is None else windows_days)
     return cs_R - timedelta(days=back)

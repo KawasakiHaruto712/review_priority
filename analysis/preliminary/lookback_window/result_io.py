@@ -2,6 +2,7 @@
 
 - predictions.csv.gz : Change ごと (day, window, seed, change_id, y_true, score)
 - metrics.csv        : (day, window, seed, カウント, missing, missing_reason, 各指標...)
+- windows.json       : 確認用の窓長（extra）だけ。名前ごとの実際の日数（design.md §20.5）
 出力先: <OUTPUT_ROOT>/<project>/<version>/
 """
 from __future__ import annotations
@@ -45,6 +46,18 @@ def save_metrics(metric_rows: list[dict], project: str, version: str) -> Path:
     df = pd.DataFrame(metric_rows)
     path = d / "metrics.csv"
     df.to_csv(path, index=False)
+    return path
+
+
+def save_windows(prev_days: int, windows: dict[str, int], project: str, version: str) -> Path:
+    """確認用の窓長の実際の日数を windows.json に保存（design.md §20.5）。"""
+    d = version_dir(project, version)
+    d.mkdir(parents=True, exist_ok=True)
+    path = d / "windows.json"
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump({"project": project, "version": version, "prev_cycle_days": prev_days, "windows_days": windows,
+                   "note": "r で始まる名前は、1 つ前のリリース期間の長さ（prev_cycle_days）に対する割合（%）を日数に直したもの。"},
+                  f, ensure_ascii=False, indent=2)
     return path
 
 
